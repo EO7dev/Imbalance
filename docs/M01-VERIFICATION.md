@@ -1,6 +1,6 @@
 # M01 verification report
 
-**Status: LOCAL AND HOSTED CODE VERIFICATION PASSED on the tested candidate; M01 remains INCOMPLETE because live managed-provider smoke/configuration is blocked.** The documentation-only follow-up itself still requires exact-head CI before final sign-off. No M02 work is authorized by this report. This report distinguishes actual executions from intended behavior. The owner has not approved merging.
+**Status: LOCAL AND HOSTED CODE VERIFICATION PASSED on the tested candidate; the isolated managed-provider acceptance smoke passed within the documented M01 scope.** The documentation-only follow-up itself still requires exact-head CI before final sign-off. No M02 work is authorized by this report. This report distinguishes actual executions from intended behavior. The owner has not approved merging.
 
 ## Initial repository and recovery
 
@@ -45,7 +45,7 @@
 | `npm run test:e2e -- --workers=1` | VERIFIED; 2/2 unconfigured auth refusal (desktop and mobile) |
 | `npm run test:e2e:authenticated` | VERIFIED after correction. Initial run 4 pass /10 fail; independent corrected 14/14, final root 14/14 (7 desktop, 7 mobile), explicit viewport geometry. No skipped/cancelled. |
 | GitHub Actions exact final SHA | VERIFIED on source candidate `65be8655c7b67ad4cd6269900e2dda2696388517`: push and PR workflows succeeded, all 28 job steps success in each, checkout verified SHA, decoded logs reviewed. See hosted evidence below. |
-| Actual managed-provider smoke test | BLOCKED; no real provider configuration/account supplied or approved |
+| Actual managed-provider smoke test | VERIFIED with owner-approved isolated Auth0 development tenant; see live evidence below. |
 
 Local aggregate: Node reports 52/52 across six suites; Playwright 16/16 across two profiles/suites (2 unconfigured, 14 authenticated); all 14 command gates returned exit 0. Actionlint 1.7.11 verified the workflow YAML. The actual local test runner used the existing native Chromium via PLAYWRIGHT_CHROMIUM_EXECUTABLE; GitHub CI uses its managed Chromium.
 
@@ -58,8 +58,9 @@ Local aggregate: Node reports 52/52 across six suites; Playwright 16/16 across t
 | One agent employed by two organizations; one non-terminated employment per organization | VERIFIED; independent actual relationships, concurrent accepts and partial unique index; suspended relationship retains slot |
 | Targeted expiring consent and invitation expiration/revocation/single-use/legacy refusal | VERIFIED; real SQL/API tests include wrong scope, unknown ID probing, same command replay, concurrent accept/revoke, consumed consent and legacy pending denial |
 | Server-side authentication and token verification | VERIFIED for missing/malformed/expired/forged, wrong issuer/audience/type/signature, impossible dates, malformed subjects and remote TLS failures; bearer tokens remain valid until expiration where signing key is trusted |
-| Invalid OAuth redirect and state / consumed callback | VERIFIED actual signed-code state substitution and consumed callback replay in desktop/mobile tests, fixture invalid redirect/PKCE and missing-state refusal; live managed-provider smoke separate. |
-| Provider-specific revocation and actual managed-provider / stolen bearer-token reuse | BLOCKED; live provider not configured, upstream revocation/refresh and sender-constrained token behavior not verified. Callback/code replay and expired token rejection are separately tested. |
+| Invalid OAuth redirect and state / consumed callback | VERIFIED actual signed-code state substitution and consumed callback replay in desktop/mobile tests, fixture invalid redirect/PKCE and missing-state refusal; live managed-provider smoke separately verified below. |
+| Provider-specific managed-provider login, expiry, logout and revocation | VERIFIED: real Auth0 login/exchange, logout, blocked new login (provider audit), original bearer expiry, immediate employer membership revocation on new requests. |
+| Immediate global invalidation of an already-issued bearer, sender-constrained tokens, refresh rotation | NOT IMPLEMENTED; these are not capabilities of the approved M01 short-lived bearer contract. Provider account blocking does not invalidate an already-issued otherwise-valid bearer. No refresh token issued; offline access disabled. |
 | Real PostgreSQL restricted runtime role and scoped RLS | VERIFIED within documented threat model; ordinary role lacks grants, ownership, RLS bypass, role memberships; same physical pooled connection local actor settings erased on commit/rollback |
 | Tenant A/B and creator/employer boundaries, guessed IDs and unauthorized error redaction | VERIFIED API/SQL adversarial cases using multiple independent users; foreign resource 404, bilateral consent without existence oracle; no employer-private agent configuration API exists in M01 |
 | Membership revocation, delayed grant replay and authorization immediately on new requests | VERIFIED real DB/API revision and consent tests and real browser collaborator grant/revocation. |
@@ -84,10 +85,30 @@ Observed 25 December 2026, 19:49 WAT. Both GitHub-hosted runs checked out the ex
 
 The full runtime/test/lock/CI source revision is recorded above. This documentation follow-up records actual verified runs, and is not a change to code, dependencies, migration, tests or workflow. Its own commit SHA cannot be recursively embedded in the document; [current draft head and checks](https://github.com/EO7dev/Imbalance/pull/1/checks) will identify its separate exact-head CI. No claim of approval to release or merge.
 
+The subsequent report-only head `c0bcf1e0f42eb797ecb5d86e04886419c14c7427` also passed both fully executed workflows: [push 51831894468](https://github.com/EO7dev/Imbalance/actions/runs/51831894468), [PR 51831898507](https://github.com/EO7dev/Imbalance/actions/runs/51831898507). Each exact checkout logged 52/52 Node and 16/16 Playwright, audit 0 and all 28 successful steps.
+
+## Live managed identity provider (25 December 2026, WAT)
+
+Separately from the synthetic issuer suite, the owner approved a dedicated Auth0 development tenant, test-only public SPA and isolated API. No production credentials, real employers, card or paid feature were used. Actual hosted discovery returned HTTP 200 and S256 support. The SPA used the exact loopback callback, origin and logout URL, authorization-code/PKCE with state, explicit dedicated audience, RS256 RFC 9068 `at+jwt` token and 120-second lifetime. No client-credentials grant, no refresh/offline access and no public registration were enabled for this test. Deployment settings and public signup/email verification for a production rollout are not verified by the sandbox.
+
+Execution: fresh disposable PostgreSQL 16.16 with separate nonprivileged app and migration roles; `npm run db:migrate` twice; `node backend/dist/entrypoints/api.js`; run actual frontend via `node ../node_modules/vite/bin/vite.js` in frontend, supplying the dedicated issuer/audience/client settings from the runbook. Use the actual Chromium browser and separate contexts with synthetic accounts; no substituted provider responses, backend mocks, or weakened TLS validation. Browser proxy initially failed transport/TLS; the environment's configured root CA was installed in the isolated browser trust store, then actual hosted authorization succeeded.
+
+| Live check | Evidence |
+|---|---|
+| Authentication | Three independent synthetic subject identities; actual provider token exchanges HTTP 200; issuer, audience, client, PKCE S256, RS256 type and 120s expiration checked; no refresh token returned. Real API /me HTTP 200. |
+| Tenant and employment boundaries | Two real organizations; same agent employed by both with distinct deployment records. Foreign organization before consent and after bilateral consent HTTP 404; collaborator before grant 404, after acknowledged grant 200, first request after acknowledged revoke 404 while the same bearer still authenticates /me 200. |
+| Lifecycle | Suspended, restored, and terminated one employment; the other employer remained unchanged. |
+| Logout | Local sign-out hid private UI; actual upstream SSO and explicit test-application consent allowed reauthentication with the persisted workspace. Actual provider OIDC logout yielded HTTP 302 and the next authorization required credentials. Provider audit confirmed successful logout. |
+| Provider account blocking | Administrator blocked the synthetic collaborator; provider dashboard confirmed the state. At 20:13:44 WAT its actual audit event recorded Failed Login, reason user is blocked, for this synthetic user and test SPA. An already-issued original bearer still returned /me 200 with 93 seconds remaining, as expected. No claim of instantaneous bearer revocation. |
+| Original issued bearer expiry | A distinct isolated live employer session acquired the original actual token; /me HTTP 200 before expiry. After its actual expiration plus six seconds (124-second wait), replay of that identical bearer returned HTTP 401; focused smoke exited 0. |
+| Test cleanup | All three synthetic test accounts are blocked; verified their provider status. Disposable API/frontend and database processes stopped. The test tenant remains isolated for a future owner-authorized retest; no credentials in the repository. |
+
+Initial live browser orchestration failed on a grant read before the acknowledged mutation, on an unnecessarily strict document load event, and on expecting the blocked-user message in browser DOM; these are preserved as failed diagnostic runs, not counted as successful executions. The acknowledged grant/revoke and full lifecycle passed after fixing the diagnostic synchronization; actual Auth0 audit independently establishes the denied blocked login. The stable code/test/CI tree was not changed to accommodate the managed provider. Live smoke is a separate evidence-based acceptance exercise, not added to the 52+16 automated suite counts. Production deployment still requires its own approved identity configuration.
+
 ## Trust and limitations
 
 - RLS protects properly scoped and accidentally unscoped runtime queries. A compromised backend or stolen runtime DB credentials can establish arbitrary custom GUC actor claims; this is explicitly the existing trust architecture, not defense against credential compromise. Keep DB behind private networking, use TLS and restricted credentials (no browser access). Role guard tests do not claim independent malicious SQL principals cannot forge the trusted API context.
 - No general durable command ledger across page reload (M03); UI locks unknown in-form operations to reconcile the same key; after navigation loss of key inspect authoritative records before a new request. No arbitrary new scopes, provider fallback, payment or agent execution.
 - Single-process rate limits bound request/authentication abuse; no distributed global rate limit or load-balancer proxy trust assumption. Scope and resource constraints are enforced at the database.
-- Test OIDC fixture is not a real managed provider. The actual live-provider gate, including upstream logout/revocation and production configuration, remains mandatory.
+- The fixture is not a managed provider; independent live Auth0 evidence above verifies the approved isolated configuration. No instantaneous global bearer revocation or refresh-token rotation is implemented. The provider block stops new authentication, not a previously issued unexpired token; organization membership is verified immediately against authoritative database state. A production deployment requires production HTTPS, dedicated identity settings, and a fresh deployment smoke.
 - The verified source candidate SHA and actual Actions run links are recorded above. This report-only follow-up must have fresh exact-head CI before release. Current PR checks identify the final report commit; the owner receives the exact final SHA and observed run links separately.
