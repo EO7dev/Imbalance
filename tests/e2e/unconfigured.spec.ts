@@ -1,0 +1,2 @@
+import {test,expect} from '@playwright/test';
+test('unconfigured identity refuses access without fake sessions',async({page})=>{await page.goto('/');await expect(page.getByRole('alert')).toContainText('Identity provider is not configured');await expect(page.getByRole('button',{name:'Sign in securely'})).toHaveCount(0);await page.goto('/studio');await expect(page.getByRole('alert')).toContainText('Identity provider is not configured');await expect(page.getByRole('heading',{name:'Studio'})).toHaveCount(0);});

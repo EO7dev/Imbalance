@@ -1,0 +1,11 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { canTransition, occupiesPilotSlot, mayUseDeployment, checkRevision } from '../src/modules/employment/policy.ts';
+import type { EmploymentStatus } from '../src/modules/employment/policy.ts';
+const states: EmploymentStatus[] = ['active','suspended','terminated'];
+test('terminated relationship is absorbing',()=>{for(const to of states) assert.equal(canTransition('terminated',to),false)});
+test('no self transitions; duplicates cannot masquerade as new events',()=>{for(const state of states) assert.equal(canTransition(state,state),false)});
+test('only the four explicit lifecycle edges are admitted',()=>{const allowed = states.flatMap(a=>states.filter(b=>canTransition(a,b)).map(b=>`${a}:${b}`));assert.deepEqual(allowed,['active:suspended','active:terminated','suspended:active','suspended:terminated'])});
+test('suspension retains the single pilot slot',()=>{assert.equal(occupiesPilotSlot('suspended'),true);assert.equal(occupiesPilotSlot('active'),true);assert.equal(occupiesPilotSlot('terminated'),false)});
+test('no M01 employment is executable',()=>{for(const state of states) assert.equal(mayUseDeployment(state),false)});
+test('stale, nonfinite, fractional and invalid revisions fail',()=>{for(const v of [0,-1,1.5,NaN,Infinity,2]) assert.equal(checkRevision(1,v),false);assert.equal(checkRevision(1,1),true);assert.equal(checkRevision(0,0),false)});

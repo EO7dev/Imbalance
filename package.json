@@ -1,0 +1,39 @@
+{
+  "name": "imbalance",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "frontend",
+    "backend",
+    "packages/contracts"
+  ],
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "build": "npm run build -w @imbalance/contracts && npm run build -w @imbalance/backend && npm run build -w @imbalance/frontend",
+    "typecheck": "npm run build -w @imbalance/contracts && npm run typecheck -w @imbalance/backend && npm run typecheck -w @imbalance/frontend && tsc -p tsconfig.tests.json",
+    "lint": "eslint . && node scripts/check-boundaries.mjs",
+    "test": "npm run test -w @imbalance/backend",
+    "test:integration": "npm run build -w @imbalance/contracts && npm run build -w @imbalance/backend && npm run test:integration -w @imbalance/backend",
+    "test:e2e": "playwright test",
+    "dev:api": "npm run dev -w @imbalance/backend",
+    "dev:web": "npm run dev -w @imbalance/frontend",
+    "db:migrate": "npm run db:migrate -w @imbalance/backend",
+    "test:oidc-fixture": "node --test backend/tests/oidc-fixture.test.mjs",
+    "test:e2e:authenticated": "playwright test --config playwright.authenticated.config.ts",
+    "test:auth": "node --import tsx --test backend/tests/auth.test.ts",
+    "test:boundaries": "node --test scripts/check-boundaries.test.mjs",
+    "test:secrets": "node scripts/check-secrets.mjs",
+    "test:contracts": "npm run build -w @imbalance/contracts && node --test packages/contracts/tests/contracts.test.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@playwright/test": "^1.56.1",
+    "@types/node": "^24.0.0",
+    "eslint": "^9.39.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.0"
+  }
+}

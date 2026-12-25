@@ -1,0 +1,66 @@
+name: M01 acceptance
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: imbalance_bootstrap
+          POSTGRES_PASSWORD: test-bootstrap-only
+          POSTGRES_DB: imbalance
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U imbalance_bootstrap -d imbalance"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      MIGRATION_DATABASE_URL: postgresql://imbalance_migrator:test-owner-only@127.0.0.1:5432/imbalance
+      TEST_MIGRATION_DATABASE_URL: postgresql://imbalance_migrator:test-owner-only@127.0.0.1:5432/imbalance
+      TEST_DATABASE_URL: postgresql://imbalance_app:test-app-only@127.0.0.1:5432/imbalance
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact candidate checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          printf "Verified candidate SHA: %s\n" "$EXPECTED_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Require pinned dependency lockfile
+        run: test -s package-lock.json
+      - run: npm ci
+      - run: npm audit --audit-level high
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+      - run: npm run test:contracts
+      - run: npm run test:boundaries
+      - run: npm run test:secrets
+      - run: npm run test:oidc-fixture
+      - run: npm run test:auth
+      - name: Create restricted disposable migration and runtime roles
+        env:
+          BOOTSTRAP_DATABASE_URL: postgresql://imbalance_bootstrap:test-bootstrap-only@127.0.0.1:5432/imbalance
+        run: |
+          psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE imbalance_migrator LOGIN PASSWORD 'test-owner-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;"
+          psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE imbalance_app LOGIN PASSWORD 'test-app-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;"
+          psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "ALTER DATABASE imbalance OWNER TO imbalance_migrator;"
+      - run: npm run db:migrate
+      - run: npm run db:migrate
+      - run: npm run test:integration
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: npm run test:e2e:authenticated
