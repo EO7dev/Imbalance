@@ -87,9 +87,9 @@ function Feedback({guard,read}:{guard:Guard;read:Readback}){
 function QueryFeedback({pending,error}:{pending:boolean;error:unknown}){
   return <>{pending&&<p role="status" className="muted">Loading configuration…</p>}{Boolean(error)&&<p role="alert" className="error">{safeError(error)}</p>}</>;
 }
-function usePaged<T>(api:Api,path:string,schema:z.ZodType<T>){
+function usePaged<T>(api:Api,path:string,schema:z.ZodType<T>,enabled=true){
   const [after,setAfter]=useState<string|null>(null);
-  const q=useQuery({queryKey:[path,after],queryFn:({signal})=>api(path+(after?'?after='+encodeURIComponent(after):''),listSchema(schema),{signal}),retry:false,refetchInterval:15000});
+  const q=useQuery({queryKey:[path,after],queryFn:({signal})=>api(path+(after?'?after='+encodeURIComponent(after):''),listSchema(schema),{signal}),enabled,retry:false,refetchInterval:enabled?15000:false});
   return {q,previous:after!==null,first:()=>setAfter(null),next:()=>setAfter(q.data?.next??null)};
 }
 function Pager({previous,first,next,hasNext,disabled=false}:{previous:boolean;first:()=>void;next:()=>void;hasNext:boolean;disabled?:boolean}){
@@ -172,7 +172,7 @@ function CredentialCard({api,connection,refresh}:{api:Api;connection:C.ProviderC
     {connection.validatedAt&&connection.state==='ready'&&<p className="muted">Verification window ends {timestamp(new Date(Date.parse(connection.validatedAt)+expiryMs).toISOString())}.</p>}
     {connection.lastFailure&&<p className="error">{failureText[connection.lastFailure]}</p>}
     {connection.state!=='revoked'&&<>
-      <Check checked={consent} disabled={disabled||rotate} onChange={setConsent}>I authorize one bounded model compatibility probe (maximum $0.01, paid by my provider account). It proposes an inert tool call; nothing executes.</Check>
+      <Check checked={consent} disabled={disabled||rotate} onChange={setConsent}>I authorize one bounded model compatibility probe (requested price ceiling $0.01; paid by my provider account). It proposes an inert tool call; nothing executes.</Check>
       <div className="row">
         <button type="button" disabled={disabled||!consent||rotate} onClick={probe}>Verify credential and model</button>
         <button type="button" className="secondary" disabled={disabled} onClick={()=>{setRotatingRevision(rotate?null:revision);setConsent(false);takeSecret(secret);}}>{rotate?'Cancel rotation':'Rotate credential'}</button>
@@ -189,7 +189,7 @@ function CredentialCard({api,connection,refresh}:{api:Api;connection:C.ProviderC
 export function ProviderStudio({api}:{api:Api}){
   const qc=useQueryClient();
   const providers=usePaged(api,providerPath,C.ProviderConnection);
-  const routes=useQuery({queryKey:['/studio/provider-routes'],queryFn:({signal})=>api('/studio/provider-routes',routeList,{signal}),retry:false,refetchInterval:15000});
+  const routes=useQuery({queryKey:['/studio/provider-routes'],queryFn:({signal})=>api('/studio/provider-routes',routeList,{signal}),retry:false});
   const state=useGuard();
   const [name,setName]=useState('');
   const [route,setRoute]=useState('');
@@ -197,8 +197,9 @@ export function ProviderStudio({api}:{api:Api}){
   const options=routes.error?[]:routes.data?.items??[];
   const selected=options.find(item=>routeKey(item)===route);
   const refresh=async()=>{
-    await Promise.all([qc.invalidateQueries({queryKey:[providerPath],refetchType:'none'}),routes.refetch({throwOnError:true}),providers.q.refetch({throwOnError:true})]);
-    await qc.refetchQueries({queryKey:[providerPath],type:'active'},{throwOnError:true});
+    // Each active credential page needs one authoritative readback, not a
+    // second refetch of the same query plus the static operator route list.
+    await qc.invalidateQueries({queryKey:[providerPath],refetchType:'active'},{throwOnError:true});
   };
   function submit(event:FormEvent){
     event.preventDefault();const value=takeSecret(secret);
@@ -212,6 +213,7 @@ export function ProviderStudio({api}:{api:Api}){
     <h2>Provider connections</h2>
     <p className="muted">Creator-funded OpenRouter credentials. The server alone stores and validates keys. Employers cannot retrieve them. Routes are restricted to configured model and endpoint pairs; there is no fallback.</p>
     <QueryFeedback pending={routes.isPending} error={routes.error}/>
+    {routes.error&&<button type="button" className="secondary" disabled={routes.isFetching} onClick={()=>void routes.refetch()}>Refresh approved routes</button>}
     {!routes.error&&routes.data&&options.length===0&&<p className="muted">No provider routes are configured by the platform. Credential setup and validation are unavailable.</p>}
     {options.length>0&&<form onSubmit={submit} autoComplete="off" className="m02-form">
       <label>Credential name<input required maxLength={100} value={name} disabled={state.disabled} onChange={event=>setName(event.target.value)}/></label>
@@ -223,6 +225,7 @@ export function ProviderStudio({api}:{api:Api}){
     </form>}
     <Feedback guard={state} read={refresh}/>
     <QueryFeedback pending={providers.q.isPending} error={providers.q.error}/>
+    {providers.q.error&&<button type="button" className="secondary" disabled={providers.q.isFetching} onClick={()=>void providers.q.refetch()}>Refresh credential list</button>}
     {!providers.q.error&&providers.q.data&&<>{providers.q.data.items.length===0&&<p className="muted">No stored credentials.</p>}
       {providers.q.data.items.map(connection=><CredentialCard api={api} connection={connection} key={connection.id} refresh={refresh}/>)}
       <Pager previous={providers.previous} first={providers.first} next={providers.next} hasNext={!!providers.q.data.next} disabled={state.disabled}/>
@@ -265,11 +268,24 @@ function VersionCard({api,agentId,record,refresh}:{api:Api;agentId:string;record
   </div>;
 }
 export function AgentVersions({api,agentId}:{api:Api;agentId:string}){
+  const [open,setOpen]=useState(false);
+  const [opened,setOpened]=useState(false);
+  // Do not fan out private version reads/polls for every listed agent.
+  // Keep an opened form and its mutation guard mounted when collapsed;
+  // only its background queries pause until expanded again.
+  return <details className="m02-section m02-management" onToggle={event=>{
+    const expanded=event.currentTarget.open;setOpen(expanded);if(expanded)setOpened(true);
+  }}>
+    <summary>Manage configuration and versions</summary>
+    {opened&&<AgentVersionsPanel api={api} agentId={agentId} active={open}/>}
+  </details>;
+}
+function AgentVersionsPanel({api,agentId,active}:{api:Api;agentId:string;active:boolean}){
   const qc=useQueryClient();
   const path='/studio/agents/'+agentId+'/versions';
-  const versions=usePaged(api,path,C.CreatorVersion);
-  const providers=usePaged(api,providerPath,C.ProviderConnection);
-  const tools=useQuery({queryKey:['/studio/tools'],queryFn:({signal})=>api('/studio/tools',toolList,{signal}),retry:false});
+  const versions=usePaged(api,path,C.CreatorVersion,active);
+  const providers=usePaged(api,providerPath,C.ProviderConnection,active);
+  const tools=useQuery({queryKey:['/studio/tools'],queryFn:({signal})=>api('/studio/tools',toolList,{signal}),enabled:active,retry:false});
   const state=useGuard();
   const [credentialId,setCredentialId]=useState('');
   const [role,setRole]=useState('');
@@ -299,7 +315,7 @@ export function AgentVersions({api,agentId}:{api:Api;agentId:string}){
   }
   function toggleTool(id:C.ToolId,on:boolean){setCapabilities(values=>on?[...values.filter(value=>value!==id),id]:values.filter(value=>value!==id));}
   const disabled=state.disabled||!selectedCredential||!tools.data||!!tools.error;
-  return <div className="m02-section" aria-label="Agent versions">
+  return <div className="m02-config-content" aria-label="Agent versions">
     <h3>Configuration and versions</h3>
     <p className="muted">Define one professional configuration before publishing it for development-only employer review. Changes create another immutable version; no certification, autonomy or execution is available in M02.</p>
     <QueryFeedback pending={providers.q.isPending} error={providers.q.error}/>

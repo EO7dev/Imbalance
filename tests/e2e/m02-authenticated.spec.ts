@@ -91,7 +91,23 @@ test('M02 stores no browser secret, reconciles a lost response, isolates two emp
   try{
     const [creator,friend]=await Promise.all(contexts.map(context=>context.newPage()));
     if(!creator||!friend)throw new Error('Missing independent browser contexts');
-    for(const page of [creator,friend]){page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(15000);}
+    const traffic:Record<string,number>={};
+    let rateLimited=0;const versionRequests:string[]=[];
+    const providerResponses:{status:number;retryAfter:string|null;method:string}[]=[];
+    for(const page of [creator,friend]){
+      page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(15000);
+      page.on('request',request=>{
+        if(page!==creator||request.method()!=='GET')return;
+        const match=/^\/api\/v1\/studio\/agents\/([^/]+)\/versions$/.exec(new URL(request.url()).pathname);
+        if(match?.[1])versionRequests.push(match[1]);
+      });
+      page.on('response',response=>{
+        const path=new URL(response.url()).pathname;if(!path.startsWith('/api/v1/'))return;
+        const status=String(response.status());traffic[status]=(traffic[status]??0)+1;
+        if(response.headers()['retry-after'])rateLimited++;
+        if(page===creator&&path==='/api/v1/studio/providers'&&response.request().method()==='GET')providerResponses.push({status:response.status(),retryAfter:response.headers()['retry-after']??null,method:'GET'});
+      });
+    }
     await Promise.all([login(creator,'creator'),login(friend,'friend')]);
     console.log('M02 browser phase: independent sessions authenticated');
     const suffix=randomUUID().slice(0,8);
@@ -139,13 +155,24 @@ test('M02 stores no browser secret, reconciles a lost response, isolates two emp
     await noStoredSecret(creator,secret);
     console.log('M02 browser phase: credential readback and provider probe verified');
 
+    // Exercise another real, unopened identity; creator Studio must not
+    // automatically fetch versions for every agent card on the page.
+    const unopenedName='M02 unopened '+suffix;
+    await creator.getByLabel('Agent name').fill(unopenedName);
+    await creator.getByRole('button',{name:'Create',exact:true}).click();
+    const unopened=creator.locator('article').filter({has:creator.getByRole('heading',{name:unopenedName,exact:true})});
+    await expect(unopened).toBeVisible();
     await creator.getByLabel('Agent name').fill(agentName);
     await creator.getByRole('button',{name:'Create',exact:true}).click();
     const agent=creator.locator('article').filter({has:creator.getByRole('heading',{name:agentName,exact:true})});
     await expect(agent).toBeVisible();
     const agentId=await agent.locator('[aria-label="Agent ID"]').textContent();
     if(!agentId)throw new Error('Agent ID missing');
+    expect(versionRequests).toHaveLength(0);
+    await agent.getByText('Manage configuration and versions',{exact:true}).click();
     const credentialChoice=agent.getByLabel('Creator credential');
+    await expect(credentialChoice).toBeVisible();
+    await expect(unopened.getByLabel('Creator credential')).toHaveCount(0);
     const option=credentialChoice.locator('option').filter({hasText:credentialName});
     await expect(option).toHaveCount(1);
     const credentialId=await option.getAttribute('value');if(!credentialId)throw new Error('Credential ID missing');
@@ -162,7 +189,8 @@ test('M02 stores no browser secret, reconciles a lost response, isolates two emp
     creator.once('dialog',dialog=>dialog.accept());
     await version.getByRole('button',{name:'Publish version'}).click();
     await expect(version.getByText('published',{exact:true})).toBeVisible();
-    console.log('M02 browser phase: immutable version published');
+    expect([...new Set(versionRequests)]).toEqual([agentId]);
+    console.log('M02 browser phase: immutable version published; unopened versions not requested');
 
     const consentB=await consent(friend,agentId);
     await openOrg(creator,nameA);const consentA=await consent(creator,agentId);
@@ -240,14 +268,43 @@ test('M02 stores no browser secret, reconciles a lost response, isolates two emp
     expect(deploymentA).not.toBe(deploymentB);
     console.log('M02 browser phase: independent employer pins confirmed');
 
-    await creator.getByRole('link',{name:'Studio'}).click();
-    creator.once('dialog',dialog=>dialog.accept());
-    await card.getByRole('button',{name:'Revoke credential'}).click();
-    await expect(card.getByLabel('Credential status')).toContainText('Revoked');
+    try{
+      // A read-only inventory outage must be visible and safely refreshable,
+      // not mistaken for revocation or an empty account. Drop only one GET.
+      let droppedRead=false;
+      await creator.route('**/api/v1/studio/providers',async routeHandler=>{
+        if(routeHandler.request().method()==='GET'&&!droppedRead){droppedRead=true;await routeHandler.abort('failed');return;}
+        await routeHandler.continue();
+      });
+      await creator.getByRole('link',{name:'Studio'}).click();
+      await expect(creator).toHaveURL(/\/studio$/);
+      await expect(provider.getByRole('alert')).toContainText('The request could not be confirmed.');
+      expect(droppedRead).toBe(true);
+      await expect(card).toHaveCount(0);
+      await creator.unroute('**/api/v1/studio/providers');
+      await provider.getByRole('button',{name:'Refresh credential list',exact:true}).click();
+      await expect(card.getByLabel('Credential status')).toContainText('Ready · compatible model');
+      creator.once('dialog',dialog=>dialog.accept());
+      await card.getByRole('button',{name:'Revoke credential'}).click();
+      await expect(card.getByLabel('Credential status')).toContainText('Revoked');
+    }catch(error){
+      const diagnostic=await creator.evaluate(name=>{
+        const area=document.querySelector('[aria-label="Provider connections"]');
+        const target=Array.from(document.querySelectorAll('[aria-label]')).find(entry=>entry.getAttribute('aria-label')==='Provider connection '+name);
+        return {path:location.pathname,heading:document.querySelector('h1')?.textContent??null,providerArea:!!area,
+          cardPresent:!!target,buttonPresent:Array.from(target?.querySelectorAll('button')??[]).some(button=>button.textContent==='Revoke credential'),
+          alertTexts:Array.from(area?.querySelectorAll('[role="alert"]')??[]).map(alert=>alert.textContent)};
+      },credentialName);
+      console.log('M02 final Studio diagnostic', JSON.stringify({traffic,providerResponses,diagnostic}));
+      throw error;
+    }
     await openOrg(creator,nameA);
     await expect(employees(creator).getByText('Employment: active · deployment: stale (no execution)',{exact:true})).toBeVisible({timeout:20000});
     await expect(employees(friend).getByText('Employment: active · deployment: stale (no execution)',{exact:true})).toBeVisible({timeout:22000});
     await noStoredSecret(friend,replacement);
     await expect(friend.getByText(privateMarker,{exact:true})).toHaveCount(0);
+    expect([...new Set(versionRequests)]).toEqual([agentId]);
+    expect(rateLimited).toBe(0);
+    console.log('M02 browser API response counts',JSON.stringify({traffic,rateLimited,providerReads:providerResponses.length,versionScopes:new Set(versionRequests).size}));
   }finally{await Promise.all(contexts.map(context=>context.close()));}
 });

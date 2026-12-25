@@ -25,3 +25,6 @@
 .m02-feedback{min-width:0}.m02-feedback button{margin-top:6px}
 .employee-item .employee-details{width:100%;min-width:0}.employee-item .row{max-width:100%}
 @media(max-width:520px){.m02-card{padding:12px}.m02-grid{grid-template-columns:1fr}.m02-form select{max-width:100%;font-size:.9rem}}
+
+.m02-management>summary{min-height:44px;cursor:pointer;font-weight:650;color:#cbcfff;padding:10px 0;overflow-wrap:anywhere}
+.m02-config-content{min-width:0;padding-top:8px}
