@@ -45,7 +45,11 @@ const endpointSchema=z.object({
   tag:z.string().min(1).max(128),provider_name:z.string().min(1).max(120),
   context_length:z.number().int().min(1).max(10_000_000).optional(),
   supported_parameters:z.array(z.string().max(128)).max(128).optional(),
-  pricing:z.record(z.string().max(64),z.string().max(64)).optional()
+  // Public endpoint catalog exposes a numeric discount fraction alongside
+  // string-denominated prices. Validate it, but never reduce the cost bound.
+  pricing:z.object({discount:z.number().finite().min(0).max(1).optional()}).catchall(z.string().max(64))
+    .refine(p=>Object.keys(p).every(k=>k.length<=64))
+    .transform(({discount,...prices})=>{void discount;return prices;}).optional()
 });
 const catalogSchema=z.object({data:z.object({id:z.string().min(1).max(160),endpoints:z.array(endpointSchema).min(1).max(256)})});
 const choiceError=z.object({error:z.unknown().optional()});

@@ -225,3 +225,18 @@ test('activation compatibility rechecks key budget and exact live route without 
  await assert.rejects(createOpenRouterGateway(rules,denied.fetcher).checkCompatibility(secret,model,endpoint),cause('budget_exhausted'));
  assert.equal(denied.called.length,1);
 });
+
+test('public OpenRouter catalog numeric discount metadata does not invalidate zero-price route or lower worst-case pricing',async()=>{
+ // Observed GET /models/liquid/lfm-3-1.7b%3Afree/endpoints on 2026-12-25:
+ // exact model, provider, tag, context and tools/choice/max_tokens; pricing has numeric discount:0.
+ const observation={...catalog,data:{...catalog.data,endpoints:[{...endpointData,pricing:{prompt:'0',completion:'0',discount:0}}]}};
+ const f=fixtures([json(keyData),json(observation)]);
+ await createOpenRouterGateway(rules,f.fetcher).checkCompatibility(secret,model,endpoint);
+ assert.equal(f.called.length,2);
+ // Discount never reduces the bound. Permit only the documented finite fraction.
+ for(const discount of [-1,2,'free']){const bad=fixtures([json(keyData),json({...catalog,data:{...catalog.data,endpoints:[{...endpointData,pricing:{prompt:'0',completion:'0',discount}}]}})]);
+  await assert.rejects(createOpenRouterGateway(rules,bad.fetcher).checkCompatibility(secret,model,endpoint),cause('invalid_response'));
+ }
+ const paid=fixtures([json(keyData),json({...catalog,data:{...catalog.data,endpoints:[{...endpointData,pricing:{prompt:'1',completion:'0',discount:1}}]}})]);
+ await assert.rejects(createOpenRouterGateway(rules,paid.fetcher).checkCompatibility(secret,model,endpoint),cause('budget_exhausted'));
+});
