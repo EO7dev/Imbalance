@@ -25,7 +25,7 @@ try {
   const key=path.join(temp,'key.pem'), cert=path.join(temp,'cert.pem');
   execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1','-keyout',key,'-out',cert],{stdio:'ignore',timeout:15000});
   identity=createFixtureIssuer({key:await readFile(key),cert:await readFile(cert)});await identity.start();
-  const api=start(path.join(root,'backend/dist/entrypoints/api.js'),[],root,{...process.env,NODE_EXTRA_CA_CERTS:cert,DATABASE_URL:db.toString(),OIDC_ISSUER:identity.issuer,OIDC_JWKS_URL:`${identity.issuer}/jwks`,OIDC_AUDIENCE:audience,OIDC_TOKEN_TYPE:'at+jwt',HOST:'127.0.0.1',PORT:'3001'});
+  const api=start(path.join(root,process.env.IMBALANCE_M02_E2E==='1'?'backend/tests/m02-e2e-server.mjs':'backend/dist/entrypoints/api.js'),[],root,{...process.env,NODE_EXTRA_CA_CERTS:cert,DATABASE_URL:db.toString(),OIDC_ISSUER:identity.issuer,OIDC_JWKS_URL:`${identity.issuer}/jwks`,OIDC_AUDIENCE:audience,OIDC_TOKEN_TYPE:'at+jwt',HOST:'127.0.0.1',PORT:'3001'});
   await ready('http://127.0.0.1:3001/ready',api);
   const require=createRequire(path.join(root,'frontend/package.json'));
   const vite=path.join(path.dirname(require.resolve('vite/package.json')),'bin/vite.js');
