@@ -1,13 +1,13 @@
 # M01 verification report
 
-**Status: LOCAL VERIFICATION PASSED — M01 remains INCOMPLETE until exact-head hosted CI and live managed-provider smoke pass.** No M02 work is authorized by this report. This report distinguishes actual executions from intended behavior. The owner has not approved merging.
+**Status: LOCAL AND HOSTED CODE VERIFICATION PASSED on the tested candidate; M01 remains INCOMPLETE because live managed-provider smoke/configuration is blocked.** The documentation-only follow-up itself still requires exact-head CI before final sign-off. No M02 work is authorized by this report. This report distinguishes actual executions from intended behavior. The owner has not approved merging.
 
 ## Initial repository and recovery
 
 - Public repository: [EO7dev/Imbalance](https://github.com/EO7dev/Imbalance).
 - Initial remote: only `main`, at `38266dd986dc53c9bc4e596143ec91ee47f51358`, one initial commit/README, no M01 files or Actions runs. Independently inspected remote branches, commit, recursive file tree, workflow runs and cloned the exact initial main.
 - Original source: `Imbalance-M01-verification-ready.zip` (96,262 bytes, SHA-256 `1073dd8b3e28c3e2f4703256e66a5446676be49bcc0d3c0a404ae870e9136481`), recovered exactly. Archive path traversal and symlink checks passed. The remote README contained only the heading; richer recovered README preserves that heading. No unrelated remote files overwritten.
-- Dedicated branch: `m01/verification`. Governing docs commit `10d35fce4bc52c1e7cc093af53cefc963571b20d`; workspace lock commit `e506e47e12335a24a46cbf35f62c1dea797082a6`; backend recovery `45de10032b6e341cc44c501d5c99bbe0e0395795`; frontend recovery `f44fc764c17a75fe19fb19bb7be29963bbd7baf8`. Each commit was verified against its remote branch head and recursive tree. Main untouched. Adversarial test commits: `463259afe4c94c4ce10a4ef3a824c284e4088199` and `fbe95a98124efffd777aeaa667750beb8d9f6cbf`. Hosted acceptance workflow and final exact-head results pending.
+- Dedicated branch: `m01/verification`. Governing docs commit `10d35fce4bc52c1e7cc093af53cefc963571b20d`; workspace lock commit `e506e47e12335a24a46cbf35f62c1dea797082a6`; backend recovery `45de10032b6e341cc44c501d5c99bbe0e0395795`; frontend recovery `f44fc764c17a75fe19fb19bb7be29963bbd7baf8`. Each commit was verified against its remote branch head and recursive tree. Main untouched. Adversarial test commits: `463259afe4c94c4ce10a4ef3a824c284e4088199` and `fbe95a98124efffd777aeaa667750beb8d9f6cbf`. Tested release candidate `65be8655c7b67ad4cd6269900e2dda2696388517` (tree `d6b510a2d0d526d9f8d019f38d5c88ee6c246f95`), 60/60 local tracked blobs hash-matched the complete remote recursive tree. [Draft PR #1](https://github.com/EO7dev/Imbalance/pull/1) is open; main remains at its initial commit.
 
 ## Owner-approved changes and observed defects
 
@@ -44,7 +44,7 @@
 | `npm run test:integration` | VERIFIED; **25/25** Node integration tests, includes 15 primary HTTP/SQL, 9 DB/migration, 1 real compiled API process restart. No failed/skipped. |
 | `npm run test:e2e -- --workers=1` | VERIFIED; 2/2 unconfigured auth refusal (desktop and mobile) |
 | `npm run test:e2e:authenticated` | VERIFIED after correction. Initial run 4 pass /10 fail; independent corrected 14/14, final root 14/14 (7 desktop, 7 mobile), explicit viewport geometry. No skipped/cancelled. |
-| GitHub Actions exact final SHA | BLOCKED until observed exact-head hosted run; checkout explicitly verifies PR head SHA. |
+| GitHub Actions exact final SHA | VERIFIED on source candidate `65be8655c7b67ad4cd6269900e2dda2696388517`: push and PR workflows succeeded, all 28 job steps success in each, checkout verified SHA, decoded logs reviewed. See hosted evidence below. |
 | Actual managed-provider smoke test | BLOCKED; no real provider configuration/account supplied or approved |
 
 Local aggregate: Node reports 52/52 across six suites; Playwright 16/16 across two profiles/suites (2 unconfigured, 14 authenticated); all 14 command gates returned exit 0. Actionlint 1.7.11 verified the workflow YAML. The actual local test runner used the existing native Chromium via PLAYWRIGHT_CHROMIUM_EXECUTABLE; GitHub CI uses its managed Chromium.
@@ -71,7 +71,18 @@ Local aggregate: Node reports 52/52 across six suites; Playwright 16/16 across t
 | Strict schemas, frontend/backend/shared contracts | VERIFIED lint, semantic TS, boundary and contract tests; no test-only issuer in production source |
 | Real authenticated E2E desktop/mobile, organization switching, consent, employer isolation and revocation, lifecycle, page reload | VERIFIED both browser profiles after correction and independent complete rerun; actual sign-in, workspace creation/switching, creator agent, targeted consent/acceptance, independent employers, collaborator revocation, suspend/restore/terminate, reload/reauth identity/data and lost-response reconciliation. Explicit layout assertions for viewport width, no horizontal overflow and 44px actions. |
 | Secret exposure and reproducible install, full build | VERIFIED defined scan, reviewed lock with no non-placeholder credentials, current audit 0 and build |
-| Exact final GitHub Actions, final commit, pull request | BLOCKED pending hosted run and PR verification. Local full verification passed. No merge authorized. |
+| Exact final GitHub Actions, final commit, pull request | VERIFIED for source candidate `65be8655c7b67ad4cd6269900e2dda2696388517` and draft PR #1; documentation-only follow-up must itself rerun CI on its new head. No merge authorized. |
+
+## Hosted evidence on the verified source candidate
+
+Observed 25 December 2026, 19:49 WAT. Both GitHub-hosted runs checked out the exact candidate `65be8655c7b67ad4cd6269900e2dda2696388517`; source SHA explicitly printed and matched the PR branch head. Verified every job and step (all 28 each completed successfully), then inspected decoded logs, not just the green conclusion.
+
+| Event | Exact run and job | Log results |
+|---|---|---|
+| Push | [Run 51831402054](https://github.com/EO7dev/Imbalance/actions/runs/51831402054), [job 160240833481](https://github.com/EO7dev/Imbalance/actions/runs/51831402054/job/160240833481) | 52/52 Node, 2/2 unconfigured + 14/14 authenticated browser; 0 failures, skips, cancellations; npm ci 272; audit 0; all migrations and replay, lint/typecheck/build passed. |
+| Pull request | [Run 51831428876](https://github.com/EO7dev/Imbalance/actions/runs/51831428876), [job 160240918841](https://github.com/EO7dev/Imbalance/actions/runs/51831428876/job/160240918841) | Same exact candidate SHA and results: 52/52 Node, 16/16 Playwright; 0 failures, skips, cancellations; audit 0; all 28 steps passed. |
+
+The full runtime/test/lock/CI source revision is recorded above. This documentation follow-up records actual verified runs, and is not a change to code, dependencies, migration, tests or workflow. Its own commit SHA cannot be recursively embedded in the document; [current draft head and checks](https://github.com/EO7dev/Imbalance/pull/1/checks) will identify its separate exact-head CI. No claim of approval to release or merge.
 
 ## Trust and limitations
 
@@ -79,4 +90,4 @@ Local aggregate: Node reports 52/52 across six suites; Playwright 16/16 across t
 - No general durable command ledger across page reload (M03); UI locks unknown in-form operations to reconcile the same key; after navigation loss of key inspect authoritative records before a new request. No arbitrary new scopes, provider fallback, payment or agent execution.
 - Single-process rate limits bound request/authentication abuse; no distributed global rate limit or load-balancer proxy trust assumption. Scope and resource constraints are enforced at the database.
 - Test OIDC fixture is not a real managed provider. The actual live-provider gate, including upstream logout/revocation and production configuration, remains mandatory.
-- GitHub final SHA and exact run links must be reported only after inspection (a report cannot contain its own commit hash). The verification report will identify the tested candidate SHA/run and link the current branch/PR. Any report-only follow-up commit must have fresh exact-head CI before release.
+- The verified source candidate SHA and actual Actions run links are recorded above. This report-only follow-up must have fresh exact-head CI before release. Current PR checks identify the final report commit; the owner receives the exact final SHA and observed run links separately.
