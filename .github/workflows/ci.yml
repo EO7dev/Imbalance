@@ -1,4 +1,4 @@
-name: M01 acceptance
+name: M01 and M02 acceptance
 on:
   push:
   pull_request:
@@ -24,6 +24,8 @@ jobs:
       MIGRATION_DATABASE_URL: postgresql://imbalance_migrator:test-owner-only@127.0.0.1:5432/imbalance
       TEST_MIGRATION_DATABASE_URL: postgresql://imbalance_migrator:test-owner-only@127.0.0.1:5432/imbalance
       TEST_DATABASE_URL: postgresql://imbalance_app:test-app-only@127.0.0.1:5432/imbalance
+      TEST_UPGRADE_DATABASE_URL: postgresql://imbalance_migrator:test-owner-only@127.0.0.1:5432/imbalance_upgrade
+      TEST_UPGRADE_APP_DATABASE_URL: postgresql://imbalance_app:test-app-only@127.0.0.1:5432/imbalance_upgrade
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,9 +60,11 @@ jobs:
           psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE imbalance_migrator LOGIN PASSWORD 'test-owner-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;"
           psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE imbalance_app LOGIN PASSWORD 'test-app-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;"
           psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "ALTER DATABASE imbalance OWNER TO imbalance_migrator;"
+          psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE imbalance_upgrade OWNER imbalance_migrator;"
       - run: npm run db:migrate
       - run: npm run db:migrate
       - run: npm run test:integration
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: npm run test:e2e:authenticated
+      - run: npm run test:e2e:m02

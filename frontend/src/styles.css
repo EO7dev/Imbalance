@@ -1,2 +1,30 @@
 @import "tailwindcss";
 :root{font-family:Inter,system-ui,sans-serif;color:#e9e9ed;background:#111114;font-synthesis:none;line-height:1.5}*{box-sizing:border-box}body{margin:0}a{color:inherit;text-decoration:none}header{display:flex;gap:16px;align-items:center;padding:18px max(20px,calc((100vw - 1080px)/2));border-bottom:1px solid #323238;flex-wrap:wrap}nav{display:flex;gap:16px;flex:1}nav a{color:#c1c1cc;font-size:.9rem}.brand{font-size:1.35rem;font-weight:750;letter-spacing:-.04em}.brand span{color:#9ea4ff}main{max-width:900px;margin:0 auto;padding:28px 20px 60px}h1{font-size:clamp(2rem,5vw,3rem);letter-spacing:-.05em;line-height:1.12;margin:12px 0}h2{font-size:1.1rem;margin:0 0 10px;font-weight:650}p{margin:6px 0}.eyebrow{font-size:.72rem;letter-spacing:.15em;color:#a6aafa;margin-top:22px}.muted{color:#b7b7c1;font-size:.88rem}.panel{background:#1a1a20;border:1px solid #34343d;padding:20px;border-radius:14px;margin:18px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.cardlink{display:flex;flex-direction:column;gap:6px;margin:0}.item{padding:14px 0;border-top:1px solid #34343d;display:flex;align-items:flex-start;gap:12px;justify-content:space-between;flex-wrap:wrap}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}label{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;font-size:.9rem;font-weight:500}input{width:100%;border:1px solid #51515d;background:#111114;color:#fff;padding:11px 12px;border-radius:8px;font:inherit}button{font:inherit;font-size:.9rem;font-weight:650;border:0;border-radius:8px;padding:10px 15px;color:#13131b;background:#a9adff;cursor:pointer;min-height:44px}button.secondary{border:1px solid #494952;background:transparent;color:#e9e9ed}button:disabled{opacity:.55;cursor:wait}button:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid #b5b9ff;outline-offset:3px}.error{color:#ffb7b7;overflow-wrap:anywhere}.break{overflow-wrap:anywhere;min-width:0}.login{max-width:460px;padding-top:15vh}.identity{font-size:.8rem;color:#b7b7c1}.action{max-width:100%}code{font-size:.85rem}@media(max-width:520px){header{padding:12px 16px;gap:12px}nav{order:3;flex-basis:100%}main{padding:20px 16px 48px}.panel{padding:16px}.item{display:block}.action{margin-top:8px}}
+
+/* M02 panels: leave M01 layout/buttons unchanged and keep nested forms
+   within the viewport at both desktop and mobile widths. */
+.m02-section{border-top:1px solid #34343d;padding-top:18px;margin-top:18px;min-width:0;width:100%}
+.m02-section h3{font-size:1rem;font-weight:650;margin:0 0 8px}
+.m02-form{margin:16px 0;min-width:0}
+.m02-card{border:1px solid #3b3b46;background:#16161b;padding:14px;border-radius:10px;margin:12px 0;min-width:0;max-width:100%}
+.m02-title{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;min-width:0}
+.m02-tag{font-size:.76rem;border:1px solid #535362;border-radius:100px;padding:4px 9px;color:#cbcef8}
+.m02-state{font-weight:650;color:#c7cafc}
+.m02-form select,.m02-form textarea{width:100%;min-width:0;max-width:100%;border:1px solid #51515d;background:#111114;color:#fff;padding:11px 12px;border-radius:8px;font:inherit}
+.m02-form textarea{resize:vertical}
+.m02-form select:focus-visible,.m02-form textarea:focus-visible,.m02-check input:focus-visible{outline:2px solid #b5b9ff;outline-offset:3px}
+.m02-form fieldset{min-inline-size:0;border:1px solid #41414c;border-radius:8px;padding:12px;margin:12px 0}
+.m02-form legend{font-size:.9rem;font-weight:600;padding:0 6px}
+.m02-check{display:flex;flex-direction:row;gap:10px;align-items:center;min-height:44px;line-height:1.5;overflow-wrap:anywhere;margin:4px 0 10px}
+.m02-check input{width:1.2rem;height:1.2rem;flex:0 0 1.2rem;padding:0;accent-color:#a9adff}
+.m02-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:8px 14px}
+.m02-limits{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(108px,100%),1fr));gap:8px;margin:10px 0;padding:0}
+.m02-limits dt{font-size:.76rem;color:#b7b7c1}.m02-limits dd{font-weight:600;overflow-wrap:anywhere;margin:0}
+.m02-preserve{white-space:pre-wrap}.m02-list{padding-left:18px;list-style-type:disc}
+.m02-card details{margin:12px 0}.m02-card details h4{font-weight:600;margin:10px 0 4px}
+.m02-feedback{min-width:0}.m02-feedback button{margin-top:6px}
+.employee-item .employee-details{width:100%;min-width:0}.employee-item .row{max-width:100%}
+@media(max-width:520px){.m02-card{padding:12px}.m02-grid{grid-template-columns:1fr}.m02-form select{max-width:100%;font-size:.9rem}}
+
+.m02-management>summary{min-height:44px;cursor:pointer;font-weight:650;color:#cbcfff;padding:10px 0;overflow-wrap:anywhere}
+.m02-config-content{min-width:0;padding-top:8px}

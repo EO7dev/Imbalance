@@ -9,6 +9,8 @@ import type { Database, Query } from '../infrastructure/database.js';
 import type { Verifier } from '../modules/identity/auth.js';
 import { Fault, classify, describe } from './errors.js';
 import { canTransition, checkRevision } from '../modules/employment/policy.js';
+import {registerM02} from './m02.js';
+import type {M02Services} from './m02.js';
 const OrgParam=z.strictObject({orgId:C.Id});
 const OrgInviteParam=z.strictObject({orgId:C.Id,inviteId:C.Id});
 const OrgEmpParam=z.strictObject({orgId:C.Id,employmentId:C.Id});
@@ -49,7 +51,7 @@ async function member(q:Query,orgId:string,userId:string){
  if(!row)throw new Fault('NOT_FOUND');
  return C.Member.parse(row);
 }
-export function buildServer(database:Database,verify:Verifier){
+export function buildServer(database:Database,verify:Verifier,m02?:M02Services){
  const app=Fastify({logger:false,bodyLimit:32768,requestTimeout:15000,connectionTimeout:15000,trustProxy:false,requestIdHeader:false,genReqId:()=>crypto.randomUUID()});
  const limitIngress=rateLimiter(300),limitMutations=rateLimiter(60);
  // trustProxy is false: never derive the pre-auth bucket from caller-controlled headers.
@@ -96,6 +98,7 @@ export function buildServer(database:Database,verify:Verifier){
  app.post('/api/v1/organizations/:orgId/invites/:inviteId/accept',req=>actor(req,async q=>{input(C.Empty,req.body);const {orgId,inviteId}=input(OrgInviteParam,req.params);const id=await firstId(q,sql`SELECT imbalance.accept_invite(${inviteId}::uuid,${orgId}::uuid) AS id`);return employment(q,orgId,id);}));
  app.get('/api/v1/organizations/:orgId/employments',req=>actor(req,async q=>{const {orgId}=input(OrgParam,req.params);await org(q,orgId);const after=cursor(req);return list(C.Employment,await q(sql`SELECT e.id,e.agent_id AS "agentId",e.agent_name AS "agentName",e.organization_id AS "organizationId",e.status,e.revision,d.id AS "deploymentId" FROM imbalance.employments e JOIN imbalance.deployments d ON d.employment_id=e.id AND d.organization_id=e.organization_id WHERE e.organization_id=${orgId}::uuid AND (${after}::uuid IS NULL OR e.id>${after}::uuid) ORDER BY e.id LIMIT ${size+1}`));}));
  app.post('/api/v1/organizations/:orgId/employments/:employmentId/transition',req=>actor(req,async q=>{const p=input(OrgEmpParam,req.params),b=input(C.TransitionInput,req.body);if((await org(q,p.orgId)).role!=='owner')throw new Fault('NOT_FOUND');const existing=await employment(q,p.orgId,p.employmentId);if(!checkRevision(existing.revision,b.revision))throw new Fault('STALE_REVISION');if(!canTransition(existing.status,b.status))throw new Fault('INVALID_TRANSITION');await q(sql`SELECT imbalance.transition_employment(${p.orgId}::uuid,${p.employmentId}::uuid,${b.status},${b.revision})`);return employment(q,p.orgId,p.employmentId);}));
+ registerM02(app,actor,m02);
  app.addHook('onClose',async()=>database.close());
  return app;
 }

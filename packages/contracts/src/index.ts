@@ -1,6 +1,6 @@
 import { z } from 'zod';
-export const Id = z.uuid();
-export const Name = z.string().trim().min(1).max(100).refine(s => !/[\p{Cc}\p{Cf}\p{Cs}]/u.test(s), 'Control characters are not allowed');
+import {Id,Name} from './base.js';
+export {Id,Name} from './base.js';
 export const CreateName = z.strictObject({ name: Name });
 export const IdParam = z.strictObject({ id: Id });
 export const Empty = z.strictObject({});
@@ -30,3 +30,5 @@ export type Invite = z.infer<typeof Invite>;
 export type Employment = z.infer<typeof Employment>;
 export type Member = z.infer<typeof Member>;
 export type ErrorCode = z.infer<typeof ErrorCode>;
+
+export * from './m02.js';

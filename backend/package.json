@@ -9,8 +9,8 @@
     "dev": "tsx --env-file-if-exists=.env src/entrypoints/api.ts",
     "start": "node dist/entrypoints/api.js",
     "db:migrate": "node --env-file-if-exists=.env --experimental-strip-types src/infrastructure/migrate.ts",
-    "test": "node --experimental-strip-types --test tests/domain.test.ts",
-    "test:integration": "node --import tsx --test --test-concurrency=1 tests/database-boundaries.integration.test.ts tests/migration.integration.test.ts tests/postgres.integration.test.ts tests/restart.integration.test.mjs"
+    "test": "node --experimental-strip-types --test tests/domain.test.ts && node --import tsx --test tests/m02-provider.test.ts",
+    "test:integration": "node --import tsx --test --test-concurrency=1 tests/database-boundaries.integration.test.ts tests/migration.integration.test.ts tests/postgres.integration.test.ts tests/restart.integration.test.mjs tests/m02-registry.integration.test.ts tests/m02-http.integration.test.ts tests/m02-upgrade.integration.test.ts"
   },
   "dependencies": {
     "@imbalance/contracts": "0.1.0",
