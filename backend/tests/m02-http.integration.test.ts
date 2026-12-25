@@ -128,12 +128,28 @@ await test('M02 actual HTTP, provider gateway and restricted PostgreSQL boundari
    const two=await ok(employerB,'POST',pathB+'/deployment/confirm',C.Deployment,{intentId:intentB.id});assert.equal(two.status,'configured');assert.notEqual(two.deploymentId,one.deploymentId);
    assert.equal((await request(employerA,'POST',pathA+'/deployment/confirm',{intentId:intentA.id})).statusCode,409);
   });
+  await t.test('explicit published version upgrade and rollback preserve immutable history and other employer',async()=>{
+   const nextConfig={...config,instructions:'Private second revision'};
+   const next=await ok(creator,'POST',versionPath,C.CreatorVersion,{credentialId:c.id,configuration:nextConfig});
+   assert.notEqual(next.fingerprint,version.fingerprint);
+   await ok(creator,'POST',versionPath+'/'+next.id+'/publish',C.CreatorVersion,{fingerprint:next.fingerprint});
+   const upgrade=await ok(employerA,'POST',pathA+'/deployment/prepare',C.DeploymentIntent,{versionId:next.id,employmentRevision:1,deploymentRevision:1,grants:['github.read']});
+   const upgraded=await ok(employerA,'POST',pathA+'/deployment/confirm',C.Deployment,{intentId:upgrade.id});
+   assert.equal(upgraded.versionId,next.id);assert.equal(upgraded.revision,2);assert.deepEqual(upgraded.grants,['github.read']);
+   const rollback=await prep(employerA,pathA,2,1,['research.read']);
+   const restored=await ok(employerA,'POST',pathA+'/deployment/confirm',C.Deployment,{intentId:rollback.id});
+   assert.equal(restored.versionId,version.id);assert.equal(restored.revision,3);assert.deepEqual(restored.grants,['research.read']);
+   const unchanged=await ok(employerB,'GET',pathB+'/deployment',C.Deployment);
+   assert.equal(unchanged.versionId,version.id);assert.equal(unchanged.revision,1);
+   const history=await admin.query('SELECT revision,version_id FROM imbalance.deployment_revisions WHERE deployment_id=$1 ORDER BY revision',[restored.deploymentId]);
+   assert.deepEqual(history.rows.map(r=>[r.revision,r.version_id]),[[1,version.id],[2,next.id],[3,version.id]]);
+  });
   await t.test('provider invalidated on activation and terminated employment cannot reactivate',async()=>{
-   const reapproval=await prep(employerA,pathA,1,1);mode='invalid';
+   const reapproval=await prep(employerA,pathA,3,1);mode='invalid';
    const fail=await request(employerA,'POST',pathA+'/deployment/confirm',{intentId:reapproval.id});assert.equal(fail.statusCode,503,fail.body);
    const staleA=await ok(employerA,'GET',pathA+'/deployment',C.Deployment),staleB=await ok(employerB,'GET',pathB+'/deployment',C.Deployment);assert.equal(staleA.status,'stale');assert.equal(staleB.status,'stale');
    await ok(employerA,'POST',pathA+'/transition',C.Employment,{status:'terminated',revision:1});
-   assert.equal((await request(employerA,'POST',pathA+'/deployment/prepare',{versionId:version.id,employmentRevision:2,deploymentRevision:1,grants:[]})).statusCode,409);
+   assert.equal((await request(employerA,'POST',pathA+'/deployment/prepare',{versionId:version.id,employmentRevision:2,deploymentRevision:3,grants:[]})).statusCode,409);
    const gone=await ok(employerA,'GET',pathA+'/deployment',C.Deployment);assert.equal(gone.status,'terminated');
    mode='healthy';
    const revoke=await ok(creator,'POST',root+'/'+c.id+'/revoke',C.ProviderConnection,{revision:2});
