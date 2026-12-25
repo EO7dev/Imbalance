@@ -1,20 +1,20 @@
 # Imbalance — MVP engineering build plan
 
-Version 0.1 | Status: proposed | 25 December 2026
+Version 0.2 | Status: M03 owner-approved correction | 26 December 2026
 
 This plan implements the [PRD](PRD.md), not the full agent economy. Every module ships independently reviewable contracts, migrations, tests and an explicit failure-mode report. No implementation or CI result is asserted by this document.
 
 ## A. Architecture and engineering boundaries
 
-Use a TypeScript modular monolith: React/Vite PWA, Node.js/Fastify API, PostgreSQL/Drizzle, pg-boss workers, Zod validation, SSE for durable event streaming, Web Push, Vitest/Playwright and GitHub Actions. Managed authentication and encryption/key management are required; select providers after checking costs, security and deployment constraints. pgvector is optional for the pilot; lexical and structured retrieval are sufficient initially. Deploy one API service and one independently scalable worker against managed PostgreSQL. No per-agent server, distributed swarm or separate vector service.
+Use a TypeScript modular monolith: React/Vite PWA, Node.js/Fastify API, PostgreSQL/Drizzle, database-coordinated durable worker leases, Zod validation, SSE for durable event streaming, Web Push, Vitest/Playwright and GitHub Actions. Managed authentication and encryption/key management are required; select providers after checking costs, security and deployment constraints. pgvector is optional for the pilot; lexical and structured retrieval are sufficient initially. Deploy one API service and one independently scalable worker against managed PostgreSQL. No per-agent server, distributed swarm or separate vector service.
 
 ```mermaid
 flowchart TD
   U[Creator studio and employer PWA] --> API[Authenticated control plane API]
   API --> DB[(PostgreSQL)]
   API --> Q[Durable job queue]
-  Q --> W[Managed worker / runtime]
-  W --> C[Context and bounded experience router]
+  Q --> W[Managed worker / sandbox orchestrator]
+  W --> C[Creator-owned sandbox / scoped checkpoints]
   C --> W
   W --> A[Authority and budget gateway]
   A --> P[Model provider gateway]
@@ -116,8 +116,8 @@ Acceptance:
 Dependencies: M01–M02.
 
 Build:
-- pg-boss scheduling, transactional outbox, bounded worker queue, task/run transitions, leases and fencing, retry/backoff/dead-letter handling.
-- One generic agent loop with structured tool proposals, stop criteria, cancellation, provider adapter and budget reservation/reconciliation.
+- PostgreSQL-backed durable tasks and schedules with transactional job creation, bounded leases/fencing, known-safe retries and uncertainty reconciliation.
+- Creator-owned Node.js executable artifacts, source commit and lockfile binding, minimal SDK with assignment/message/schedule handlers, host-mediated capabilities, independently verified E2B sandbox adapter, cancellation, bounded usage and reconciliation. Do not implement a platform reasoning loop.
 - Gateway enforces live grants, employment state, resource ownership, action schema and exact approvals; tool receipt recording and reconciliation.
 - Test tools (read, reversible write, ambiguous write) and basic task submission/status UI; operational kill switches.
 
