@@ -1,6 +1,6 @@
 # M02 verification
 
-**Status: full final source local verification PASSED. Exact report-head hosted CI pending. Live authenticated OpenRouter credential/probe and production managed secret-store configuration remain BLOCKED; M02 is incomplete under its strict full release gate. Do not merge as a verified live provider or begin M03 without owner review.**
+**Status: full final source local and hosted verification PASSED on tested head `561bcae59c387efd240e7fb9a56a483ce4f99bd2`. This report-only follow-up requires its own exact-head CI. Live authenticated OpenRouter credential/probe and production managed secret-store configuration remain BLOCKED; M02 is incomplete under its strict full release gate. Do not merge as a verified live provider or begin M03 without owner review.**
 
 ## Baseline and approval
 
@@ -45,6 +45,17 @@ No failed, skipped or cancelled tests in final local run; previous failures abov
 | M02e tool authority | VERIFIED fixed versioned metadata and subset grants, deny scope escalation, no execution; actual credential connectors and approval of executable actions NOT IMPLEMENTED (M03/M04) |
 | M02f development deployment | VERIFIED actual real database/browser tests for one-use approval, concurrency, independent employer identities, current exact revision/expiry, suspend/restore/terminate and revocation; no autonomous runtime |
 | M02g frontend | VERIFIED authenticated Chromium desktop/mobile, lost-response readback, credential secrecy, provider setup, version review and activation |
-| M02h verification | VERIFIED full local exact-source suite; exact report-head hosted CI pending; live smoke BLOCKED |
+| M02h verification | VERIFIED full local and hosted exact-source suite on tested head `561bcae`; report-only follow-up CI and live smoke remain separate |
  
 [Draft PR #2](https://github.com/EO7dev/Imbalance/pull/2); dedicated [branch](https://github.com/EO7dev/Imbalance/tree/m02/configuration-deployment). Superseded push [51846643523](https://github.com/EO7dev/Imbalance/actions/runs/51846643523) concluded success; later [51846696228](https://github.com/EO7dev/Imbalance/actions/runs/51846696228) reproduced the mobile revoke-control failure on exact `cb2c9d9`. Neither is final candidate evidence. No owner approval to merge. The final report-head SHA and actual Actions runs will be verified and linked in the PR; no successful checks inferred from queued runs.
+
+## Exact hosted evidence (25 December 2026, 22:11 WAT)
+
+Both hosted workflows on exact head `561bcae59c387efd240e7fb9a56a483ce4f99bd2` independently passed **29/29 steps**, including the exact candidate SHA printed in checkout. Inspected decoded logs, not just conclusions.
+
+| Event | Run and job | Results |
+|---|---|---|
+| Push | [51847686095](https://github.com/EO7dev/Imbalance/actions/runs/51847686095) · [job 160292949597](https://github.com/EO7dev/Imbalance/actions/runs/51847686095/job/160292949597) | 89/89 Node, 18/18 Chromium, 272 packages, audit 0, no failed/skipped/cancelled; initially slow Chromium installation completed. |
+| Pull request | [51847693200](https://github.com/EO7dev/Imbalance/actions/runs/51847693200) · [job 160292972399](https://github.com/EO7dev/Imbalance/actions/runs/51847693200/job/160292972399) | Identical 89/89 Node and 18/18 browser, zero failed/skipped/cancelled, audit 0. |
+
+Both logs recorded M02 desktop 134 HTTP 200 + one intentional stale-approval HTTP 503, mobile 142 HTTP 200 + one intentional stale-approval HTTP 503, **zero rate-limit responses**, 10 provider inventory GETs and one selected version scope per layout. This report-only follow-up does not change runtime, dependencies, migrations, tests or workflow; its own SHA cannot be embedded recursively. [Draft PR #2 current checks](https://github.com/EO7dev/Imbalance/pull/2/checks) identify the final report commit and all actual runs. The live-provider and production managed key-store gates are not yet verified.
