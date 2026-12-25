@@ -6,7 +6,7 @@ import * as C from '@imbalance/contracts';
 import {Fault} from './errors.js';
 import type {Query} from '../infrastructure/database.js';
 import {ProviderFault} from '../modules/providers/index.js';
-import type {CredentialVault,ProviderGateway,EncryptedCredential} from '../modules/providers/index.js';
+import type {CredentialVault,ProviderGateway,EncryptedCredential,ProbeEvidence} from '../modules/providers/index.js';
 
 export type M02Services={gateway:ProviderGateway;vault:CredentialVault};
 type Actor=<T>(req:FastifyRequest,work:(q:Query,id:string)=>Promise<T>)=>Promise<T>;
@@ -94,23 +94,25 @@ export function registerM02(app:FastifyInstance,actor:Actor,services?:M02Service
    return {started:true as const,connection:c,encrypted:e};
   });
   if(!start.started)return start.connection;
-  let result:'ready'|'invalid'|'unavailable'='ready',failure:C.ProviderFailure|null=null;
+  let result:'ready'|'invalid'|'unavailable'='ready',failure:C.ProviderFailure|null=null,evidence:ProbeEvidence|null=null;
   try{
    const secret=s.vault.decrypt(envelope(start.encrypted),{ownerId:start.encrypted.creatorId,credentialId:id,revision:b.revision});
    // Gateway performs its own metadata and catalog checks; recheck the exact
    // durable reservation and credential immediately before chargeable dispatch.
-   await s.gateway.probe(secret,start.connection.model,start.connection.endpoint,async()=>{
+   evidence=await s.gateway.probe(secret,start.connection.model,start.connection.endpoint,async()=>{
     await actor(req,async(q,ownerId)=>{
      const x=single(await q(sql`SELECT imbalance.m02_probe_current(${id}::uuid,${b.revision},${request}::uuid) AS current`));
      const e=await getSecret(q,id);if(x.current!==true||!e||e.creatorId!==ownerId||e.revision!==b.revision||e.commitment!==start.encrypted.commitment)throw new Fault('STALE_REVISION');
     });
    });
   }catch(e){failure=safeFailure(e);result=failure==='invalid_credential'||failure==='incompatible_model'||failure==='route_mismatch'?'invalid':'unavailable'}
-  return actor(req,async q=>{
-   const finished=single(await q(sql`SELECT imbalance.m02_finish_probe(${id}::uuid,${b.revision},${request}::uuid,${result},${failure}) AS finished`)).finished;
-   if(finished!==true)throw new Fault('STALE_REVISION');
+  const completion=await actor(req,async q=>{
+   const finished=single(await q(sql`SELECT imbalance.m02_finish_probe(${id}::uuid,${b.revision},${request}::uuid,${result},${failure},${evidence===null?null:JSON.stringify(evidence)}::jsonb) AS finished`)).finished;
+   if(finished!==true)return null;
    return getConnection(q,id);
   });
+  if(completion===null)throw new Fault('STALE_REVISION');
+  return completion;
  });
  app.get('/api/v1/studio/tools',req=>actor(req,async q=>({items:(await q(sql`SELECT * FROM imbalance.list_m02_tools()`)).map(r=>C.ToolDefinition.parse({id:r.id,version:r.version,risk:r.risk,approvalRequired:r.requires_approval,executable:r.executable}))})));
  app.get('/api/v1/studio/agents/:id/versions',req=>actor(req,async q=>{

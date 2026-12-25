@@ -101,9 +101,13 @@ await test('M02 actual HTTP, provider gateway and restricted PostgreSQL boundari
    const r=await ok(creator,'POST',root+'/'+c.id+'/rotate',C.ProviderConnection,{revision:1,secret:rotated});
    assert.equal(r.revision,2);assert.equal(r.state,'unverified');
    release();const stale=await pending;assert.equal(stale.statusCode,409,stale.body);
+   const staleReceipt=await admin.query("SELECT generation_ref,cost_usd,total_tokens FROM imbalance.provider_probes WHERE credential_id=$1 AND revision=1 AND result='stale'",[c.id]);
+   assert.equal(staleReceipt.rows[0]?.generation_ref,'gen-fixture');assert.equal(Number(staleReceipt.rows[0]?.cost_usd),0);assert.equal(staleReceipt.rows[0]?.total_tokens,112);
    mode='healthy';
    const current=await ok(creator,'POST',root+'/'+c.id+'/probe',C.ProviderConnection,{revision:2,allowProbe:true});
    assert.equal(current.state,'ready');assert.ok(current.validatedAt);
+   const receipt=await admin.query("SELECT generation_ref,prompt_tokens,completion_tokens,total_tokens,cost_usd FROM imbalance.provider_probes WHERE credential_id=$1 AND revision=2 AND result='ready'",[c.id]);
+   assert.deepEqual(receipt.rows.map(r=>[r.generation_ref,r.prompt_tokens,r.completion_tokens,r.total_tokens,Number(r.cost_usd)]),[['gen-fixture',100,12,112,0]]);
   });
   const versionPath='/studio/agents/'+agent.id+'/versions';
   const version=await ok(creator,'POST',versionPath,C.CreatorVersion,{credentialId:c.id,configuration:config});

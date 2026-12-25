@@ -119,7 +119,8 @@ test('probe uses bounded exact request, no fallback paths, and requires a valid 
  const gateway=createOpenRouterGateway(rules,f.fetcher);
  assert.deepEqual(gateway.routes(),[{model,endpoint}]);
  assert.equal(gateway.configured(model,endpoint),true);
- await gateway.probe(secret,model,endpoint);
+ const evidence=await gateway.probe(secret,model,endpoint);
+ assert.deepEqual(evidence,{generationRef:'gen-fixture',promptTokens:100,completionTokens:12,totalTokens:112,costUsd:0});
  assert.deepEqual(f.called.map(c=>c.url),['https://openrouter.ai/api/v1/key','https://openrouter.ai/api/v1/models/sample/review-model/endpoints','https://openrouter.ai/api/v1/chat/completions']);
  for(const call of f.called){
   assert.equal(call.init?.redirect,'error');

@@ -60,7 +60,7 @@ async function createProvider(subject:string,id:string){
 async function readyProvider(subject:string,id:string,revision:number){
  const key=randomUUID();
  await first(subject,'SELECT imbalance.m02_begin_probe($1,$2,$3)',[id,revision,key]);
- const r=await first(subject,'SELECT imbalance.m02_finish_probe($1,$2,$3,\'ready\',NULL) AS ok',[id,revision,key]);
+ const r=await first(subject,'SELECT imbalance.m02_finish_probe($1,$2,$3,\'ready\',NULL,$4::jsonb) AS ok',[id,revision,key,JSON.stringify({generationRef:'gen-test-evidence',promptTokens:10,completionTokens:2,totalTokens:12,costUsd:0})]);
  assert.equal(r.ok,true);
 }
 async function allowNextProbe(id:string){

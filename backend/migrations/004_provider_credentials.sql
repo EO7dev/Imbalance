@@ -33,6 +33,12 @@ CREATE TABLE imbalance.provider_probes(
  revision integer NOT NULL,started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  result text NOT NULL DEFAULT 'pending' CHECK(result IN ('pending','ready','invalid','unavailable','stale','unknown')),
  finished_at timestamptz,
+ generation_ref text, prompt_tokens integer, completion_tokens integer,total_tokens integer,cost_usd numeric,
+ CHECK((result IN ('ready','stale') AND generation_ref ~ '^gen-[A-Za-z0-9_-]{1,240}$'
+    AND prompt_tokens BETWEEN 1 AND 10000000 AND completion_tokens BETWEEN 1 AND 64
+    AND total_tokens=prompt_tokens+completion_tokens AND cost_usd BETWEEN 0 AND 0.01
+    AND generation_ref IS NOT NULL AND prompt_tokens IS NOT NULL AND completion_tokens IS NOT NULL AND total_tokens IS NOT NULL AND cost_usd IS NOT NULL)
+    OR (result<>'ready' AND generation_ref IS NULL AND prompt_tokens IS NULL AND completion_tokens IS NULL AND total_tokens IS NULL AND cost_usd IS NULL)),
  PRIMARY KEY(creator_id,request_id),FOREIGN KEY(credential_id,creator_id) REFERENCES imbalance.provider_connections(id,creator_id)
 );
 CREATE INDEX provider_probe_quota ON imbalance.provider_probes(creator_id,started_at);
@@ -150,7 +156,7 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,
  SELECT EXISTS(SELECT 1 FROM imbalance.provider_probes p JOIN imbalance.provider_connections c ON c.id=p.credential_id AND c.creator_id=p.creator_id
  WHERE p.creator_id=imbalance.actor_id() AND p.credential_id=p_id AND p.revision=p_revision AND p.request_id=p_request AND p.result='pending' AND p.started_at>=clock_timestamp()-interval '2 minutes' AND c.revision=p_revision AND c.state<>'revoked')
 $$;
-CREATE FUNCTION imbalance.m02_finish_probe(p_id uuid,p_revision integer,p_request uuid,p_result text,p_failure text)
+CREATE FUNCTION imbalance.m02_finish_probe(p_id uuid,p_revision integer,p_request uuid,p_result text,p_failure text,p_evidence jsonb)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,imbalance AS $$
 DECLARE a uuid:=imbalance.require_actor(); r imbalance.provider_connections%ROWTYPE; p imbalance.provider_probes%ROWTYPE;
 BEGIN
@@ -158,14 +164,36 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='P0001'; END IF;
  SELECT * INTO p FROM imbalance.provider_probes WHERE creator_id=a AND request_id=p_request AND credential_id=p_id AND revision=p_revision FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='P0001'; END IF;
- IF r.revision<>p_revision OR r.state='revoked' OR p.result<>'pending' OR p.started_at<clock_timestamp()-interval '2 minutes' THEN RETURN false; END IF;
  IF p_result IS NULL OR p_result NOT IN ('ready','invalid','unavailable') OR (p_result='ready' AND p_failure IS NOT NULL) OR (p_result<>'ready' AND (p_failure IS NULL OR p_failure NOT IN ('invalid_credential','incompatible_model','rate_limited','budget_exhausted','provider_unavailable','provider_denied','timeout','invalid_response','route_mismatch','stale','probe_unknown'))) THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='P0001'; END IF;
+ IF p_result='ready' THEN
+  IF p_evidence IS NULL OR jsonb_typeof(p_evidence)<>'object' OR NOT (p_evidence ?& ARRAY['generationRef','promptTokens','completionTokens','totalTokens','costUsd']) OR p_evidence-ARRAY['generationRef','promptTokens','completionTokens','totalTokens','costUsd']<>'{}'::jsonb
+   OR jsonb_typeof(p_evidence->'generationRef')<>'string' OR jsonb_typeof(p_evidence->'promptTokens')<>'number' OR jsonb_typeof(p_evidence->'completionTokens')<>'number' OR jsonb_typeof(p_evidence->'totalTokens')<>'number' OR jsonb_typeof(p_evidence->'costUsd')<>'number'
+   OR p_evidence->>'generationRef' !~ '^gen-[A-Za-z0-9_-]{1,240}$'
+   OR (p_evidence->>'promptTokens')::numeric<>trunc((p_evidence->>'promptTokens')::numeric)
+   OR (p_evidence->>'completionTokens')::numeric<>trunc((p_evidence->>'completionTokens')::numeric)
+   OR (p_evidence->>'totalTokens')::numeric<>trunc((p_evidence->>'totalTokens')::numeric)
+   OR (p_evidence->>'promptTokens')::numeric NOT BETWEEN 1 AND 10000000
+   OR (p_evidence->>'completionTokens')::numeric NOT BETWEEN 1 AND 64
+   OR (p_evidence->>'totalTokens')::numeric<>(p_evidence->>'promptTokens')::numeric+(p_evidence->>'completionTokens')::numeric
+   OR (p_evidence->>'costUsd')::numeric NOT BETWEEN 0 AND 0.01
+   THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='P0001'; END IF;
+ ELSIF p_evidence IS NOT NULL THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='P0001'; END IF;
+ IF r.revision<>p_revision OR r.state='revoked' OR p.result<>'pending' OR p.started_at<clock_timestamp()-interval '2 minutes' THEN
+  -- Preserve known usage of a truly observed late successful old probe.
+  -- Never update the current credential or revive its old readiness.
+  IF p_result='ready' AND p.result IN ('pending','stale','unknown') AND p.generation_ref IS NULL THEN
+   UPDATE imbalance.provider_probes SET result='stale',finished_at=clock_timestamp(),generation_ref=p_evidence->>'generationRef',
+    prompt_tokens=(p_evidence->>'promptTokens')::int,completion_tokens=(p_evidence->>'completionTokens')::int,
+    total_tokens=(p_evidence->>'totalTokens')::int,cost_usd=(p_evidence->>'costUsd')::numeric WHERE creator_id=a AND request_id=p_request;
+  END IF;
+  RETURN false;
+ END IF;
  UPDATE imbalance.provider_connections SET state=p_result,validated_at=CASE WHEN p_result='ready' THEN clock_timestamp() ELSE NULL END,last_failure=p_failure WHERE id=p_id;
- UPDATE imbalance.provider_probes SET result=p_result,finished_at=clock_timestamp() WHERE creator_id=a AND request_id=p_request;
+ UPDATE imbalance.provider_probes SET result=p_result,finished_at=clock_timestamp(),generation_ref=p_evidence->>'generationRef',prompt_tokens=(p_evidence->>'promptTokens')::int,completion_tokens=(p_evidence->>'completionTokens')::int,total_tokens=(p_evidence->>'totalTokens')::int,cost_usd=(p_evidence->>'costUsd')::numeric WHERE creator_id=a AND request_id=p_request;
  PERFORM imbalance.audit(a,NULL,a,'provider.probe_'||p_result,p_id);
  RETURN true;
 END $$;
 REVOKE ALL ON imbalance.provider_connections,imbalance.provider_secrets,imbalance.provider_commands,imbalance.provider_probes FROM PUBLIC;
-REVOKE ALL ON FUNCTION imbalance.m02_secret(uuid),imbalance.m02_create_provider(uuid,text,text,text,text,text,text,text,text),imbalance.m02_rotate_provider(uuid,integer,uuid,text,text,text,text,text),imbalance.m02_revoke_provider(uuid,integer,uuid),imbalance.m02_begin_probe(uuid,integer,uuid),imbalance.m02_probe_current(uuid,integer,uuid),imbalance.m02_finish_probe(uuid,integer,uuid,text,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION imbalance.m02_secret(uuid),imbalance.m02_create_provider(uuid,text,text,text,text,text,text,text,text),imbalance.m02_rotate_provider(uuid,integer,uuid,text,text,text,text,text),imbalance.m02_revoke_provider(uuid,integer,uuid),imbalance.m02_begin_probe(uuid,integer,uuid),imbalance.m02_probe_current(uuid,integer,uuid),imbalance.m02_finish_probe(uuid,integer,uuid,text,text,jsonb) FROM PUBLIC;
 GRANT SELECT ON imbalance.provider_connections TO imbalance_app;
-GRANT EXECUTE ON FUNCTION imbalance.m02_secret(uuid),imbalance.m02_create_provider(uuid,text,text,text,text,text,text,text,text),imbalance.m02_rotate_provider(uuid,integer,uuid,text,text,text,text,text),imbalance.m02_revoke_provider(uuid,integer,uuid),imbalance.m02_begin_probe(uuid,integer,uuid),imbalance.m02_probe_current(uuid,integer,uuid),imbalance.m02_finish_probe(uuid,integer,uuid,text,text) TO imbalance_app;
+GRANT EXECUTE ON FUNCTION imbalance.m02_secret(uuid),imbalance.m02_create_provider(uuid,text,text,text,text,text,text,text,text),imbalance.m02_rotate_provider(uuid,integer,uuid,text,text,text,text,text),imbalance.m02_revoke_provider(uuid,integer,uuid),imbalance.m02_begin_probe(uuid,integer,uuid),imbalance.m02_probe_current(uuid,integer,uuid),imbalance.m02_finish_probe(uuid,integer,uuid,text,text,jsonb) TO imbalance_app;

@@ -4,10 +4,11 @@ import {validCredential} from './vault.js';
 
 /** A credential's metadata and model/tool-probe evidence are distinct. This port never executes a tool. */
 export interface ProviderRoute{model:string;endpoint:string}
+export interface ProbeEvidence {generationRef:string;promptTokens:number;completionTokens:number;totalTokens:number;costUsd:number}
 export interface ProviderGateway {
   checkCredential(secret:string):Promise<void>;
   checkCompatibility(secret:string,model:string,endpoint:string):Promise<void>;
-  probe(secret:string,model:string,endpoint:string,beforeDispatch?:()=>Promise<void>):Promise<void>;
+  probe(secret:string,model:string,endpoint:string,beforeDispatch?:()=>Promise<void>):Promise<ProbeEvidence>;
   configured(model:string,endpoint:string):boolean;
   routes():ReadonlyArray<ProviderRoute>;
 }
@@ -54,7 +55,7 @@ const endpointSchema=z.object({
 const catalogSchema=z.object({data:z.object({id:z.string().min(1).max(160),endpoints:z.array(endpointSchema).min(1).max(256)})});
 const choiceError=z.object({error:z.unknown().optional()});
 const completionSchema=z.object({
-  id:z.string().min(1).max(256),model:z.string().min(1).max(160),provider:z.string().min(1).max(120),
+  id:z.string().regex(/^gen-[A-Za-z0-9_-]{1,240}$/),model:z.string().min(1).max(160),provider:z.string().min(1).max(120),
   choices:z.array(z.object({
     index:z.literal(0),finish_reason:z.literal('tool_calls'),
     message:z.object({role:z.literal('assistant'),content:z.union([z.literal(''),z.null()]).optional(),
@@ -275,6 +276,8 @@ export function createOpenRouterGateway(routesJson:string,fetcher:typeof fetch=f
     if(usage.total_tokens!==usage.prompt_tokens+usage.completion_tokens||usage.prompt_tokens>price.contextLength)throw new ProviderFault('invalid_response');
     if(usage.cost>route.maxProbeUsd||usage.cost>price.worstUsd)throw new ProviderFault('budget_exhausted');
     // Evidence is solely the valid proposal. It is deliberately never dispatched.
+    if(result.id.includes(secret))throw new ProviderFault('invalid_response');
+    return {generationRef:result.id,promptTokens:usage.prompt_tokens,completionTokens:usage.completion_tokens,totalTokens:usage.total_tokens,costUsd:usage.cost};
   }
   return Object.freeze({
     configured:(model:string,endpoint:string)=>routeFor(model,endpoint)!==undefined,

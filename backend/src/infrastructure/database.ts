@@ -20,7 +20,7 @@ export function createDatabase(connectionString:string){
      ('imbalance.revoke_member(uuid,uuid,integer)'),
      ('imbalance.m02_secret(uuid)'),('imbalance.m02_create_provider(uuid,text,text,text,text,text,text,text,text)'),
      ('imbalance.m02_rotate_provider(uuid,integer,uuid,text,text,text,text,text)'),('imbalance.m02_revoke_provider(uuid,integer,uuid)'),
-     ('imbalance.m02_begin_probe(uuid,integer,uuid)'),('imbalance.m02_probe_current(uuid,integer,uuid)'),('imbalance.m02_finish_probe(uuid,integer,uuid,text,text)'),
+     ('imbalance.m02_begin_probe(uuid,integer,uuid)'),('imbalance.m02_probe_current(uuid,integer,uuid)'),('imbalance.m02_finish_probe(uuid,integer,uuid,text,text,jsonb)'),
      ('imbalance.create_agent_version(uuid,uuid,jsonb,uuid)'),('imbalance.publish_agent_version(uuid,uuid,text)'),('imbalance.revoke_agent_version(uuid,uuid,text)'),
      ('imbalance.prepare_deployment(uuid,uuid,uuid,integer,integer,jsonb,uuid)'),('imbalance.get_deployment_intent(uuid,uuid,uuid)'),
      ('imbalance.activation_preflight(uuid,uuid,uuid)'),('imbalance.activation_report_failure(uuid,uuid,uuid,integer,text)'),('imbalance.confirm_deployment(uuid,uuid,uuid,integer,uuid)'),
