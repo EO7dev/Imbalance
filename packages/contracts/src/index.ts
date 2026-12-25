@@ -32,3 +32,7 @@ export type Member = z.infer<typeof Member>;
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
 export * from './m02.js';
+export * from './m03-protocol.js';
+export * from './m03-artifact.js';
+export * from './m03-runtime.js';
+export * from './m03-deployment.js';

@@ -12,7 +12,7 @@ let connected=false, transaction=false, commitAttempted=false;
 const applied:string[]=[];
 try {
  await client.connect(); connected=true;
- const role=await client.query<{safe:boolean}>(`SELECT current_user=session_user AND current_user<>'imbalance_app'
+ const role=await client.query<{safe:boolean}>(`SELECT current_user=session_user AND current_user NOT IN ('imbalance_app','imbalance_worker')
   AND has_database_privilege(current_user,current_database(),'CREATE') AS safe`);
  if(role.rows[0]?.safe!==true)throw new Error('Migration role is not the authorized database owner');
  await client.query('BEGIN'); transaction=true;

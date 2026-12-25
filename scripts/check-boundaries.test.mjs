@@ -15,3 +15,10 @@ test('frontend/backend dependency boundaries and public contract export',()=>{
  for(const [file,kind,spec] of [[ui,'frontend','@imbalance/contracts'],[api,'backend','@imbalance/contracts'],[ui,'frontend','react-dom/client'],[api,'backend','node:crypto']])assert.equal(permitted(file,kind,spec),true);
 });
 test('actual source and manifests satisfy dependency boundaries',verifyBoundaries);
+test('M03 sandbox SDK is pinned to the worker composition; creator SDK cannot import it or backend code',()=>{
+ assert.equal(permitted(f('backend/src/entrypoints/worker.ts'),'backend','e2b'),true);
+ for(const [file,kind] of [['backend/src/http/server.ts','backend'],['backend/src/modules/execution/gateway.ts','backend'],['frontend/src/main.tsx','frontend'],['packages/agent-sdk/src/index.ts','sdk'],['packages/contracts/src/m03-protocol.ts','contracts']]){
+  assert.equal(permitted(f(file),kind,'e2b'),false);
+ }
+ assert.equal(permitted(f('packages/agent-sdk/src/index.ts'),'sdk','../../../backend/src/http/server.js'),false);
+});

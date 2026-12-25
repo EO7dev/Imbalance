@@ -1,0 +1,17 @@
+import {z} from 'zod';
+import {Id} from './base.js';
+import {M03AssignmentEvent,M03MessageEvent,M03Json} from './m03-protocol.js';
+export const M03RuntimeContractRevision=1;
+const UInt=(max:number)=>z.number().int().min(0).max(max);
+export const M03Budget=z.strictObject({maxCostMicros:UInt(100000000),maxTokens:UInt(10000000),maxToolCalls:UInt(10000),maxSeconds:UInt(86400),maxComputeSeconds:UInt(345600),maxStorageBytes:UInt(104857600)});
+export type M03Budget=z.infer<typeof M03Budget>;
+export const M03EventKind=z.enum(['assignment','message','scheduled']);
+export const M03TaskInput=z.discriminatedUnion('kind',[z.strictObject({pinId:Id,eventId:Id,kind:z.literal('assignment'),payload:M03AssignmentEvent.omit({eventId:true,taskId:true,kind:true}).refine(v=>new TextEncoder().encode(JSON.stringify(v)).length<=16384)}),z.strictObject({pinId:Id,eventId:Id,kind:z.literal('message'),payload:M03MessageEvent.omit({eventId:true,taskId:true,kind:true})})]);
+export const M03ScheduleInput=z.strictObject({pinId:Id,eventId:Id,firstAt:z.iso.datetime({offset:true}),intervalSeconds:z.number().int().min(60).max(604800),payload:M03Json.refine(v=>new TextEncoder().encode(JSON.stringify(v)).length<=16384)});
+export const M03TaskState=z.enum(['queued','running','submitted','failed','cancelled','reconciliation_required']);
+export const M03TaskSummary=z.strictObject({id:Id,pinId:Id,eventId:Id,kind:M03EventKind,state:M03TaskState,createdAt:z.iso.datetime({offset:true}),updatedAt:z.iso.datetime({offset:true}),cancelRequested:z.boolean()});
+export const M03TaskDetail=M03TaskSummary.extend({payload:z.json(),runs:z.array(z.strictObject({id:Id,state:M03TaskState,reserved:M03Budget,usage:M03Budget.nullable(),artifactDigest:z.string().regex(/^[0-9a-f]{64}$/),cleanupConfirmed:z.boolean()})),progress:z.array(z.strictObject({runId:Id,ordinal:z.number().int().positive(),message:z.string()})),deliverables:z.array(z.strictObject({runId:Id,ordinal:z.number().int().positive(),name:z.string(),content:z.string(),digest:z.string().regex(/^[0-9a-f]{64}$/),state:z.literal('submitted')}))});
+export const M03Schedule=z.strictObject({id:Id,pinId:Id,eventId:Id,nextAt:z.iso.datetime({offset:true}),intervalSeconds:z.number().int(),active:z.boolean()});
+export type M03TaskSummary=z.infer<typeof M03TaskSummary>;
+export type M03TaskDetail=z.infer<typeof M03TaskDetail>;
+export type M03Schedule=z.infer<typeof M03Schedule>;
