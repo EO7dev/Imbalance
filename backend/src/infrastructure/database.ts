@@ -17,7 +17,14 @@ export function createDatabase(connectionString:string){
      ('imbalance.accept_invite(uuid,uuid)'),('imbalance.transition_employment(uuid,uuid,text,integer)'),
      ('imbalance.issue_offer_consent(uuid,uuid,text,uuid)'),('imbalance.issue_member_consent(uuid,text,uuid)'),
      ('imbalance.offer_employment_with_consent(uuid,text,uuid)'),('imbalance.grant_member_with_consent(uuid,text,uuid)'),
-     ('imbalance.revoke_member(uuid,uuid,integer)')
+     ('imbalance.revoke_member(uuid,uuid,integer)'),
+     ('imbalance.m02_secret(uuid)'),('imbalance.m02_create_provider(uuid,text,text,text,text,text,text,text,text)'),
+     ('imbalance.m02_rotate_provider(uuid,integer,uuid,text,text,text,text,text)'),('imbalance.m02_revoke_provider(uuid,integer,uuid)'),
+     ('imbalance.m02_begin_probe(uuid,integer,uuid)'),('imbalance.m02_probe_current(uuid,integer,uuid)'),('imbalance.m02_finish_probe(uuid,integer,uuid,text,text)'),
+     ('imbalance.create_agent_version(uuid,uuid,jsonb,uuid)'),('imbalance.publish_agent_version(uuid,uuid,text)'),('imbalance.revoke_agent_version(uuid,uuid,text)'),
+     ('imbalance.prepare_deployment(uuid,uuid,uuid,integer,integer,jsonb,uuid)'),('imbalance.get_deployment_intent(uuid,uuid,uuid)'),
+     ('imbalance.activation_preflight(uuid,uuid,uuid)'),('imbalance.activation_report_failure(uuid,uuid,uuid,integer,text)'),('imbalance.confirm_deployment(uuid,uuid,uuid,integer,uuid)'),
+     ('imbalance.list_employment_versions(uuid,uuid,uuid)'),('imbalance.get_deployment(uuid,uuid)'),('imbalance.list_m02_tools()')
     ), allowed_oids AS (SELECT to_regprocedure(signature) AS oid FROM allowed)
     SELECT (
      current_user='imbalance_app' AND session_user=current_user
@@ -39,10 +46,10 @@ export function createDatabase(connectionString:string){
          OR has_function_privilege(current_user,p.oid,'EXECUTE WITH GRANT OPTION')
          OR (has_function_privilege(current_user,p.oid,'EXECUTE') AND NOT EXISTS(SELECT 1 FROM allowed_oids a WHERE a.oid=p.oid))))
      AND NOT EXISTS(SELECT 1 FROM allowed_oids a WHERE a.oid IS NULL OR NOT has_function_privilege(current_user,a.oid,'EXECUTE'))
-     AND NOT EXISTS(SELECT 1 FROM unnest(ARRAY['users','organizations','memberships','agents','hiring_invites','employments','deployments','audit_events','offer_consents','member_consents']) AS name
+     AND NOT EXISTS(SELECT 1 FROM unnest(ARRAY['users','organizations','memberships','agents','hiring_invites','employments','deployments','audit_events','offer_consents','member_consents','provider_connections','provider_secrets','provider_commands','provider_probes','agent_versions','deployment_revisions','deployment_intents']) AS name
        WHERE to_regclass('imbalance.'||name) IS NULL)
      AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-       WHERE n.nspname='imbalance' AND c.relname IN ('offer_consents','member_consents')
+       WHERE n.nspname='imbalance' AND c.relname IN ('offer_consents','member_consents','provider_secrets','provider_commands','provider_probes','deployment_revisions','deployment_intents')
          AND (has_table_privilege(current_user,c.oid,'SELECT') OR has_any_column_privilege(current_user,c.oid,'SELECT')))
    ) AS safe FROM pg_roles WHERE rolname=current_user`);
    if(r.rows[0]?.safe!==true)throw new Error('Restricted database role or migration missing');
