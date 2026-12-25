@@ -1,0 +1,6 @@
+import {readdir,readFile} from 'node:fs/promises';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);const ts=require(process.env.TYPESCRIPT_MODULE||'typescript');let count=0,errors=0;
+async function walk(dir){for(const entry of await readdir(dir,{withFileTypes:true})){if(entry.name==='node_modules'||entry.name==='dist')continue;const f=path.join(dir,entry.name);if(entry.isDirectory()){await walk(f);continue;}if(!/\.tsx?$/.test(f))continue;const source=await readFile(f,'utf8');const sf=ts.createSourceFile(f,source,ts.ScriptTarget.Latest,true,f.endsWith('.tsx')?ts.ScriptKind.TSX:ts.ScriptKind.TS);count++;for(const d of sf.parseDiagnostics){errors++;console.error(f,ts.flattenDiagnosticMessageText(d.messageText,'\n'));}}}
+for(const dir of ['frontend','backend','packages','tests'])await walk(dir);for(const file of ['playwright.config.ts','playwright.authenticated.config.ts']){const source=await readFile(file,'utf8');const sf=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);count++;for(const d of sf.parseDiagnostics){errors++;console.error(file,ts.flattenDiagnosticMessageText(d.messageText,'\n'));}}if(errors)process.exitCode=1;console.log(`Syntax-only: ${count} TypeScript files, ${errors} parse errors (not typecheck)`);
