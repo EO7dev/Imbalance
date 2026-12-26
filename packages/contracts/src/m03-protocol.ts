@@ -2,6 +2,8 @@ import {z} from 'zod';
 import {Id} from './base.js';
 import {ToolId} from './m02.js';
 import {ArtifactCheckpointFormat} from './m03-artifact.js';
+import {M05Retrieve,M05LessonProposal,M05PortableTechnique,M05PortableContext} from './m05.js';
+import type {M05RetrievalResult} from './m05.js';
 
 /** M03 sandbox wire contract revision 1. The host derives scope from the
  * transport and durable lease, never from these frames. */
@@ -78,7 +80,10 @@ export const M03Request=z.discriminatedUnion('op',[
  z.strictObject({...ReqBase,op:z.literal('tool.discover'),input:z.strictObject({})}),
  z.strictObject({...ReqBase,op:z.literal('model.request'),input:M03ModelRequest}),
  z.strictObject({...ReqBase,op:z.literal('progress.report'),input:M03Progress}),
- z.strictObject({...ReqBase,op:z.literal('deliverable.submit'),input:M03Deliverable})
+ z.strictObject({...ReqBase,op:z.literal('deliverable.submit'),input:M03Deliverable}),
+ // Additive v1 learning operations carry no employer, agent, run or snapshot selector.
+ z.strictObject({...ReqBase,op:z.literal('experience.retrieve'),input:M05Retrieve}),
+ z.strictObject({...ReqBase,op:z.literal('experience.propose'),input:M05LessonProposal})
 ]);
 export const M03RuntimeError=z.enum(['DENIED','INVALID_INPUT','STALE','UNAVAILABLE','BUDGET_EXHAUSTED','APPROVAL_REQUIRED','CANCELLED','UNKNOWN_OUTCOME','DEADLINE_EXCEEDED','CORRUPT_CHECKPOINT','PROTOCOL_ERROR','HANDLER_FAILED']);
 const responseBase={v:z.literal(1),type:z.literal('response'),requestId:RequestId};
@@ -121,4 +126,25 @@ export function encodeM03Frame<T>(schema:z.ZodType<T>,frame:unknown):string {
  const raw=JSON.stringify(value);
  if(size(raw)>M03_MAX_FRAME_BYTES)throw new Error('M03_INVALID_FRAME');
  return raw+'\n';
+}
+
+/** Verify a schema-parsed M05 result against its request before delivery or
+ * consumption. bytesUsed includes the entire serialized result, not merely
+ * its text. This cannot establish tenant authority: the fenced DB must do so. */
+export function m05RetrievalMatchesRequest(input:M05Retrieve,result:M05RetrievalResult):boolean {
+ if(result.items.length>input.limit||result.bytesUsed>input.byteBudget||result.bytesUsed!==size(JSON.stringify(result)))return false;
+ const ids=new Set<string>(),digests=new Set<string>();
+ for(const item of result.items){
+  if(ids.has(item.id)||digests.has(item.digest))return false;
+  ids.add(item.id);digests.add(item.digest);
+  if(item.scope==='professional'){
+   // Only finite, generalized techniques travel across employers.
+   if(result.snapshotId===null||item.kind!=='procedure'||item.confidence!==null||item.expiresAt!==null
+      ||!M05PortableTechnique.safeParse(item.text).success||item.tags.length>1
+      ||item.tags.some(tag=>tag==='general'||!M05PortableContext.safeParse(tag).success||tag!==input.context))return false;
+  }else if(item.kind==='procedure'){
+   if(item.scope!=='employment'||item.confidence===null||item.tags.some(tag=>tag!==input.context&&!input.tags.includes(tag)))return false;
+  }else if(item.confidence!==null)return false;
+ }
+ return true;
 }

@@ -43,7 +43,13 @@ export function createDatabase(connectionString:string){
      ('imbalance.m04_grants_list(uuid,uuid)'),('imbalance.m04_create_grant(uuid,uuid,uuid,jsonb)'),('imbalance.m04_revoke_grant(uuid,uuid,uuid,integer,uuid)'),
      ('imbalance.m04_approvals_list(uuid,uuid)'),('imbalance.m04_approval_decide(uuid,uuid,uuid,uuid,jsonb)'),('imbalance.m04_effects_list(uuid,uuid)'),
      ('imbalance.m04_oauth_inspect(uuid,uuid,integer)'),('imbalance.m04_oauth_store(uuid,uuid,integer,jsonb)'),('imbalance.m04_oauth_consume(uuid,uuid,integer,text)'),('imbalance.m04_oauth_finish(uuid,uuid,integer,text,jsonb)'),('imbalance.m04_oauth_fail(uuid,uuid,integer,text,text)'),
-     ('imbalance.m04_refresh_claim(uuid,uuid,integer)'),('imbalance.m04_refresh_finish(uuid,uuid,integer,uuid,jsonb)'),('imbalance.m04_refresh_fail(uuid,uuid,integer,uuid,text)')
+     ('imbalance.m04_refresh_claim(uuid,uuid,integer)'),('imbalance.m04_refresh_finish(uuid,uuid,integer,uuid,jsonb)'),('imbalance.m04_refresh_fail(uuid,uuid,integer,uuid,text)'),
+     ('imbalance.m05_list_memory(uuid,uuid)'),('imbalance.m05_write_memory(uuid,uuid,uuid,jsonb)'),('imbalance.m05_revoke_memory(uuid,uuid,uuid,integer,uuid)'),
+     ('imbalance.m05_list_lessons(uuid,uuid)'),('imbalance.m05_review_lesson(uuid,uuid,uuid,uuid,jsonb)'),
+     ('imbalance.m05_list_transfers(uuid,uuid)'),('imbalance.m05_consent_transfer(uuid,uuid,uuid,jsonb)'),('imbalance.m05_source_revoke(uuid,uuid,uuid,uuid,jsonb)'),
+     ('imbalance.m05_creator_transfers(uuid)'),('imbalance.m05_review_transfer(uuid,uuid,uuid,jsonb)'),
+     ('imbalance.m05_list_snapshots(uuid)'),('imbalance.m05_publish_snapshot(uuid,uuid,jsonb)'),('imbalance.m05_employer_snapshots(uuid,uuid)'),
+     ('imbalance.m05_get_adoption(uuid,uuid,uuid)'),('imbalance.m05_adopt(uuid,uuid,uuid,jsonb)')
     ), allowed_oids AS (SELECT to_regprocedure(signature) AS oid FROM allowed)
     SELECT (
      current_user='imbalance_app' AND session_user=current_user
@@ -65,10 +71,10 @@ export function createDatabase(connectionString:string){
          OR has_function_privilege(current_user,p.oid,'EXECUTE WITH GRANT OPTION')
          OR (has_function_privilege(current_user,p.oid,'EXECUTE') AND NOT EXISTS(SELECT 1 FROM allowed_oids a WHERE a.oid=p.oid))))
      AND NOT EXISTS(SELECT 1 FROM allowed_oids a WHERE a.oid IS NULL OR NOT has_function_privilege(current_user,a.oid,'EXECUTE'))
-     AND NOT EXISTS(SELECT 1 FROM unnest(ARRAY['users','organizations','memberships','agents','hiring_invites','employments','deployments','audit_events','offer_consents','member_consents','provider_connections','provider_secrets','provider_commands','provider_probes','agent_versions','deployment_revisions','deployment_intents','m03_repository_grants','m03_artifact_builds','m03_artifacts','m03_execution_pins','m03_current_execution','m03_execution_intents','m03_tasks','m03_schedules','m03_runs','m03_checkpoints','m03_progress','m03_deliverables','m04_connections','m04_connection_secrets','m04_commands','m04_grants','m04_approvals','m04_effects','m04_oauth_states','m04_refresh_holds']) AS name
+     AND NOT EXISTS(SELECT 1 FROM unnest(ARRAY['users','organizations','memberships','agents','hiring_invites','employments','deployments','audit_events','offer_consents','member_consents','provider_connections','provider_secrets','provider_commands','provider_probes','agent_versions','deployment_revisions','deployment_intents','m03_repository_grants','m03_artifact_builds','m03_artifacts','m03_execution_pins','m03_current_execution','m03_execution_intents','m03_tasks','m03_schedules','m03_runs','m03_checkpoints','m03_progress','m03_deliverables','m04_connections','m04_connection_secrets','m04_commands','m04_grants','m04_approvals','m04_effects','m04_oauth_states','m04_refresh_holds','m05_memory','m05_lessons','m05_lesson_reviews','m05_transfers','m05_snapshots','m05_adoptions','m05_run_pins','m05_retrievals','m05_commands']) AS name
        WHERE to_regclass('imbalance.'||name) IS NULL)
      AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-       WHERE n.nspname='imbalance' AND c.relname IN ('offer_consents','member_consents','provider_secrets','provider_commands','provider_probes','deployment_revisions','deployment_intents','m03_repository_grants','m03_artifact_builds','m03_artifacts','m03_execution_pins','m03_current_execution','m03_execution_intents','m03_tasks','m03_schedules','m03_runs','m03_checkpoints','m03_progress','m03_deliverables','m04_connections','m04_connection_secrets','m04_commands','m04_grants','m04_approvals','m04_effects','m04_oauth_states','m04_refresh_holds')
+       WHERE n.nspname='imbalance' AND (left(c.relname,4)='m05_' OR c.relname IN ('offer_consents','member_consents','provider_secrets','provider_commands','provider_probes','deployment_revisions','deployment_intents','m03_repository_grants','m03_artifact_builds','m03_artifacts','m03_execution_pins','m03_current_execution','m03_execution_intents','m03_tasks','m03_schedules','m03_runs','m03_checkpoints','m03_progress','m03_deliverables','m04_connections','m04_connection_secrets','m04_commands','m04_grants','m04_approvals','m04_effects','m04_oauth_states','m04_refresh_holds'))
          AND (has_table_privilege(current_user,c.oid,'SELECT') OR has_any_column_privilege(current_user,c.oid,'SELECT')))
    ) AS safe FROM pg_roles WHERE rolname=current_user`);
    if(r.rows[0]?.safe!==true)throw new Error('Restricted database role or migration missing');
