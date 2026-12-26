@@ -331,7 +331,8 @@ await test('M02 real PostgreSQL registry, private immutable versions and inert a
   });
   await t.test('tool definitions expose inert scoped metadata, not execution APIs',async()=>{
    const r=await acting(employerA,c=>c.query<Row>('SELECT * FROM imbalance.list_m02_tools()'));
-   assert.equal(r.rowCount,6);
+   assert.equal(r.rowCount,7);
+   assert.deepEqual(r.rows.map(x=>x.id).sort(),['calendar.read','calendar.write','email.draft','email.read','email.send','github.read','research.read']);
    assert.equal(r.rows.every(x=>x.executable===false),true);
    assert.deepEqual(r.rows.filter(x=>x.requires_approval===true).map(x=>x.id).sort(),['calendar.write','email.send']);
    await assert.rejects(()=>acting(employerA,c=>c.query('SELECT imbalance.m02_config_valid($1::jsonb)',[json(config)])),/permission denied/i);

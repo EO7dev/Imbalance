@@ -11,7 +11,7 @@ import type {Fence,RuntimeGatewayStore} from './gateway.js';
 export const RunClaim=z.strictObject({
  runId:Id,fence:Id,taskId:Id,organizationId:Id,employmentId:Id,pinId:Id,
  artifactId:Id,artifactDigest:ArtifactDigest,versionId:Id,versionFingerprint:ArtifactDigest,
- kind:z.enum(['assignment','message','scheduled']),eventId:Id,payload:z.unknown(),scheduleId:Id.nullable(),occurrenceAt:z.iso.datetime({offset:true}).nullable(),deadlineAt:z.iso.datetime({offset:true}),reserved:M03Budget,grants:z.array(ToolId).max(6)
+ kind:z.enum(['assignment','message','scheduled']),eventId:Id,payload:z.unknown(),scheduleId:Id.nullable(),occurrenceAt:z.iso.datetime({offset:true}).nullable(),deadlineAt:z.iso.datetime({offset:true}),reserved:M03Budget,grants:z.array(ToolId).max(7)
 });
 export type RunClaim=z.infer<typeof RunClaim>;
 export type RunOutcome=Extract<z.infer<typeof M03TaskState>,'submitted'|'failed'|'cancelled'|'reconciliation_required'>;

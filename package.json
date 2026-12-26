@@ -30,7 +30,8 @@
     "test:contracts": "npm run build -w @imbalance/contracts && node --test packages/contracts/tests/*.test.mjs",
     "test:e2e:m02": "playwright test --config playwright.m02.config.ts",
     "test:e2e:m03": "playwright test --config playwright.m03.config.ts",
-    "start:worker": "npm run start:worker -w @imbalance/backend"
+    "start:worker": "npm run start:worker -w @imbalance/backend",
+    "test:e2e:m04": "playwright test --config playwright.m04.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

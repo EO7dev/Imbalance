@@ -8,7 +8,7 @@ import {RequestError,isDeterministicRejection,listSchema} from './api';
 
 const providerPath='/studio/providers';
 const routeList=z.strictObject({items:z.array(C.ProviderRoute).max(100)});
-const toolList=z.strictObject({items:z.array(C.ToolDefinition).max(6)});
+const toolList=z.strictObject({items:z.array(C.ToolDefinition).max(C.ToolId.options.length)});
 const expiryMs=15*60*1000;
 
 const safeErrors:Record<string,string>={

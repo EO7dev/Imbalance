@@ -1,4 +1,4 @@
-name: M01 M02 and M03 acceptance
+name: M01–M04 acceptance
 on:
   push:
   pull_request:
@@ -8,25 +8,6 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: imbalance_bootstrap
-          POSTGRES_PASSWORD: test-bootstrap-only
-          POSTGRES_DB: imbalance
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U imbalance_bootstrap -d imbalance"
-          --health-interval 5s --health-timeout 3s --health-retries 10
-    env:
-      MIGRATION_DATABASE_URL: postgresql://imbalance_migrator:test-owner-only@127.0.0.1:5432/imbalance
-      TEST_MIGRATION_DATABASE_URL: postgresql://imbalance_migrator:test-owner-only@127.0.0.1:5432/imbalance
-      TEST_WORKER_DATABASE_URL: postgresql://imbalance_worker:test-worker-only@127.0.0.1:5432/imbalance
-      TEST_DATABASE_URL: postgresql://imbalance_app:test-app-only@127.0.0.1:5432/imbalance
-      TEST_UPGRADE_DATABASE_URL: postgresql://imbalance_migrator:test-owner-only@127.0.0.1:5432/imbalance_upgrade
-      TEST_UPGRADE_APP_DATABASE_URL: postgresql://imbalance_app:test-app-only@127.0.0.1:5432/imbalance_upgrade
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,15 +35,61 @@ jobs:
       - run: npm run test:secrets
       - run: npm run test:oidc-fixture
       - run: npm run test:auth
-      - name: Create restricted disposable migration and runtime roles
-        env:
-          BOOTSTRAP_DATABASE_URL: postgresql://imbalance_bootstrap:test-bootstrap-only@127.0.0.1:5432/imbalance
+      - name: Start isolated PostgreSQL with per-run credentials
+        shell: bash
         run: |
-          psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE imbalance_migrator LOGIN PASSWORD 'test-owner-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;"
-          psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE imbalance_app LOGIN PASSWORD 'test-app-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;"
-          psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE imbalance_worker LOGIN PASSWORD 'test-worker-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;"
-          psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "ALTER DATABASE imbalance OWNER TO imbalance_migrator;"
-          psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE imbalance_upgrade OWNER imbalance_migrator;"
+          set -euo pipefail
+          bootstrap="$(openssl rand -hex 32)"
+          migrator="$(openssl rand -hex 32)"
+          app="$(openssl rand -hex 32)"
+          worker="$(openssl rand -hex 32)"
+          for value in "$bootstrap" "$migrator" "$app" "$worker"; do
+            echo "::add-mask::$value"
+          done
+          export POSTGRES_PASSWORD="$bootstrap"
+          docker run --rm -d --name imbalance-ci-db \
+            -p 127.0.0.1:5432:5432 -e POSTGRES_USER=imbalance_bootstrap \
+            -e POSTGRES_PASSWORD -e POSTGRES_DB=imbalance postgres:16
+          unset POSTGRES_PASSWORD
+          export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=imbalance_bootstrap PGDATABASE=imbalance PGPASSWORD="$bootstrap"
+          ready=0
+          for _ in $(seq 1 30); do
+            if psql -X -v ON_ERROR_STOP=1 -Atc 'SELECT 1' >/dev/null 2>&1; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          # Values are generated hex, not supplied by a repository/user.
+          psql -X -v ON_ERROR_STOP=1 <<SQL
+          CREATE ROLE imbalance_migrator LOGIN PASSWORD '$migrator' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+          CREATE ROLE imbalance_app LOGIN PASSWORD '$app' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+          CREATE ROLE imbalance_worker LOGIN PASSWORD '$worker' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+          ALTER DATABASE imbalance OWNER TO imbalance_migrator;
+          CREATE DATABASE imbalance_upgrade OWNER imbalance_migrator;
+          SQL
+          export CI_MIGRATOR_PASSWORD="$migrator" CI_APP_PASSWORD="$app" CI_WORKER_PASSWORD="$worker"
+          node --input-type=module <<'JS'
+          import {appendFileSync} from 'node:fs';
+          function connection(user,password,database){
+            if(!password || !/^[a-f0-9]{64}$/.test(password)) throw new Error('Missing generated CI password');
+            const url=new URL('postgresql://127.0.0.1:5432/');
+            url.username=user;
+            url.password=password;
+            url.pathname=database;
+            return url.href;
+          }
+          const migrator=process.env.CI_MIGRATOR_PASSWORD;
+          const app=process.env.CI_APP_PASSWORD;
+          const worker=process.env.CI_WORKER_PASSWORD;
+          const env={
+            MIGRATION_DATABASE_URL:connection('imbalance_migrator',migrator,'imbalance'),
+            TEST_MIGRATION_DATABASE_URL:connection('imbalance_migrator',migrator,'imbalance'),
+            TEST_WORKER_DATABASE_URL:connection('imbalance_worker',worker,'imbalance'),
+            TEST_DATABASE_URL:connection('imbalance_app',app,'imbalance'),
+            TEST_UPGRADE_DATABASE_URL:connection('imbalance_migrator',migrator,'imbalance_upgrade'),
+            TEST_UPGRADE_APP_DATABASE_URL:connection('imbalance_app',app,'imbalance_upgrade')
+          };
+          appendFileSync(process.env.GITHUB_ENV,Object.entries(env).map(([k,v])=>k+'='+v+'\n').join(''));
+          JS
       - run: npm run db:migrate
       - run: npm run db:migrate
       - run: npm run test:integration
@@ -71,3 +98,10 @@ jobs:
       - run: npm run test:e2e:authenticated
       - run: npm run test:e2e:m02
       - run: npm run test:e2e:m03
+      - run: npm run test:e2e:m04
+      - name: Remove disposable database
+        if: always()
+        run: |
+          if docker container inspect imbalance-ci-db >/dev/null 2>&1; then
+            docker rm -f imbalance-ci-db
+          fi

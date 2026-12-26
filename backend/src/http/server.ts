@@ -11,6 +11,8 @@ import { Fault, classify, describe } from './errors.js';
 import { canTransition, checkRevision } from '../modules/employment/policy.js';
 import {registerM02} from './m02.js';
 import {registerM03} from './m03.js';
+import {registerM04,registerM04Google} from './m04.js';
+import type {M04GoogleServices} from './m04.js';
 import type {M02Services} from './m02.js';
 const OrgParam=z.strictObject({orgId:C.Id});
 const OrgInviteParam=z.strictObject({orgId:C.Id,inviteId:C.Id});
@@ -52,7 +54,7 @@ async function member(q:Query,orgId:string,userId:string){
  if(!row)throw new Fault('NOT_FOUND');
  return C.Member.parse(row);
 }
-export function buildServer(database:Database,verify:Verifier,m02?:M02Services){
+export function buildServer(database:Database,verify:Verifier,m02?:M02Services,m04?:M04GoogleServices){
  const app=Fastify({logger:false,bodyLimit:32768,requestTimeout:15000,connectionTimeout:15000,trustProxy:false,requestIdHeader:false,genReqId:()=>crypto.randomUUID()});
  const limitIngress=rateLimiter(300),limitMutations=rateLimiter(60);
  // trustProxy is false: never derive the pre-auth bucket from caller-controlled headers.
@@ -101,6 +103,12 @@ export function buildServer(database:Database,verify:Verifier,m02?:M02Services){
  app.post('/api/v1/organizations/:orgId/employments/:employmentId/transition',req=>actor(req,async q=>{const p=input(OrgEmpParam,req.params),b=input(C.TransitionInput,req.body);if((await org(q,p.orgId)).role!=='owner')throw new Fault('NOT_FOUND');const existing=await employment(q,p.orgId,p.employmentId);if(!checkRevision(existing.revision,b.revision))throw new Fault('STALE_REVISION');if(!canTransition(existing.status,b.status))throw new Fault('INVALID_TRANSITION');await q(sql`SELECT imbalance.transition_employment(${p.orgId}::uuid,${p.employmentId}::uuid,${b.status},${b.revision})`);return employment(q,p.orgId,p.employmentId);}));
  registerM02(app,actor,m02);
  registerM03(app,actor);
+ registerM04(app,actor);
+ registerM04Google(app,database,async req=>{
+  const principal=await verify(req.headers.authorization);
+  limitMutations(createHash('sha256').update(JSON.stringify([principal.issuer,principal.subject])).digest('hex'));
+  return database.asActor(principal,async(_q,actorId)=>({principal,actorId}));
+ },m04);
  app.addHook('onClose',async()=>database.close());
  return app;
 }

@@ -1,6 +1,7 @@
 import {
  M03HostFrame,M03AgentFrame,M03_MAX_FRAME_BYTES,M03_MAX_REQUESTS,
- M03Checkpoint,M03ModelResult,M03Receipt,M03Json,parseM03Frame,encodeM03Frame
+ M03Checkpoint,M03ModelResult,M03Receipt,M03Json,parseM03Frame,encodeM03Frame,
+ M04OperationEnvelope,M04OperationRegistry,M04DiscoveryResult,M04EffectResult,m04ResultMatchesRequest
 } from '@imbalance/contracts';
 import type {
  M03Request,M03Invocation,M03Event,M03RuntimeError,M03CheckpointWrite,
@@ -17,6 +18,9 @@ export interface AgentContext {
  getCheckpoint(key:string):Promise<M03Checkpoint>;
  putCheckpoint(input:M03CheckpointWrite):Promise<M03Checkpoint>;
  requestTool(input:M03ToolRequest):Promise<M03Json>;
+ discoverCapabilities():Promise<M04DiscoveryResult>;
+ requestCapability(input:M04OperationEnvelope):Promise<M04EffectResult>;
+ requestApproval(input:Extract<M04OperationEnvelope,{operation:'email.send'|'calendar.create'}>):Promise<M04EffectResult>;
  requestModel(input:M03ModelRequest):Promise<M03ModelResult>;
  reportProgress(message:string):Promise<M03Receipt>;
  submitDeliverable(input:M03Deliverable):Promise<M03Receipt>;
@@ -89,6 +93,21 @@ export async function runAgent(handlers:AgentHandlers,transport:AgentTransport):
   if(!check.success){fatal=new AgentFault('PROTOCOL_ERROR');throw fatal}
   return check.data;
  };
+ // The typed capability helper adds local validation, never authority. The same
+ // wire operation, serial limit and host-side grant check are still mandatory.
+ const managed=async(raw:unknown,providedTool?:M03ToolRequest['tool']):Promise<M04EffectResult>=>{
+  const parsed=M04OperationEnvelope.safeParse(raw);
+  if(!parsed.success)throw new AgentFault('INVALID_INPUT');
+  const args=M03Json.safeParse(parsed.data);
+  const tool=M04OperationRegistry[parsed.data.operation].tool;
+  if(!args.success||(providedTool!==undefined&&providedTool!==tool))throw new AgentFault('INVALID_INPUT');
+  const result=validated(M04EffectResult,await invoke({op:'tool.request',input:{tool,arguments:args.data}}));
+  if(!m04ResultMatchesRequest(parsed.data,result)){fatal=new AgentFault('PROTOCOL_ERROR');throw fatal}
+  // An uncertain outcome cannot become a completed invocation by catching it.
+  if(result.status==='unknown'){fatal=new AgentFault('UNKNOWN_OUTCOME');throw fatal}
+  return result;
+ };
+ const isManaged=(args:M03Json):boolean=>typeof args==='object'&&args!==null&&!Array.isArray(args)&&['operation','version','grantId','approvalId'].some(key=>Object.hasOwn(args,key));
  let failure:AgentFault|null=null;
  try{
   const initial=await frame();
@@ -100,7 +119,15 @@ export async function runAgent(handlers:AgentHandlers,transport:AgentTransport):
    event,checkpointFormat:invocation.checkpointFormat,deadlineAt:invocation.deadlineAt,
    getCheckpoint:async key=>validated(M03Checkpoint,await invoke({op:'checkpoint.get',input:{key}})),
    putCheckpoint:async input=>validated(M03Checkpoint,await invoke({op:'checkpoint.put',input})),
-   requestTool:async input=>validated(M03Json,await invoke({op:'tool.request',input})),
+   requestTool:async input=>isManaged(input.arguments)?validated(M03Json,await managed(input.arguments,input.tool)):validated(M03Json,await invoke({op:'tool.request',input})),
+   discoverCapabilities:async()=>validated(M04DiscoveryResult,await invoke({op:'tool.discover',input:{}})),
+   requestCapability:async input=>managed(input),
+   requestApproval:async input=>{
+    if(!['email.send','calendar.create'].includes(input.operation)||input.approvalId!==undefined)throw new AgentFault('INVALID_INPUT');
+    const pending=await managed(input);
+    if(pending.status!=='approval_required'){fatal=new AgentFault('PROTOCOL_ERROR');throw fatal}
+    return pending;
+   },
    requestModel:async input=>validated(M03ModelResult,await invoke({op:'model.request',input})),
    reportProgress:async message=>validated(M03Receipt,await invoke({op:'progress.report',input:{message}})),
    submitDeliverable:async input=>validated(M03Receipt,await invoke({op:'deliverable.submit',input}))

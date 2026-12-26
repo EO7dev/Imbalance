@@ -36,3 +36,5 @@ export * from './m03-protocol.js';
 export * from './m03-artifact.js';
 export * from './m03-runtime.js';
 export * from './m03-deployment.js';
+
+export * from './m04.js';
