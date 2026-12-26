@@ -6,6 +6,7 @@ import {createE2BProvider} from '../modules/sandbox/index.js';
 import type {PinnedE2BConstructor} from '../modules/sandbox/index.js';
 import {pathToFileURL} from 'node:url';
 import {createWorkerStore,runOne} from '../modules/execution/index.js';
+import {requireCertifiedLiveExecution} from '../modules/evaluation/release-gate.js';
 
 const Config=z.strictObject({
  databaseUrl:z.string().min(1),
@@ -14,6 +15,7 @@ const Config=z.strictObject({
  attestation:z.strictObject({payload:z.string().min(1).max(8192),signature:z.string().min(1).max(256)})
 });
 export async function startWorker(sdk:{SDK:PinnedE2BConstructor;isNotFound:(error:unknown)=>boolean;exitCode:(error:unknown)=>number|undefined}){
+ requireCertifiedLiveExecution();
  // A separate explicitly configured service is required; the API never
  // inherits the worker's credential or starts a hidden runtime.
  const config=Config.parse({databaseUrl:process.env.M03_WORKER_DATABASE_URL,apiKey:process.env.M03_E2B_API_KEY,publicKeyPem:process.env.M03_ATTESTATION_PUBLIC_KEY,attestation:JSON.parse(process.env.M03_E2B_ATTESTATION??'null')});
@@ -43,7 +45,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   isNotFound:error=>error instanceof SandboxNotFoundError,
   exitCode:error=>error instanceof CommandExitError?error.exitCode:undefined
  }).catch(()=>{
-  console.error('M03 worker blocked: configuration, provider readiness, or durable execution could not be verified.');
+  console.error('Worker blocked: independent certification, provider readiness, or durable execution could not be verified.');
   process.exitCode=1;
  });
 }

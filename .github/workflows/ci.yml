@@ -1,4 +1,4 @@
-name: M01–M05 acceptance
+name: M01–M06 acceptance
 on:
   push:
   pull_request:
@@ -54,6 +54,7 @@ jobs:
       - run: npm run test:oidc-fixture
       - run: npm run test:auth
       - run: npm run test:benchmark:m05
+      - run: npm run test:benchmark:m06
       - name: Start isolated PostgreSQL with per-run credentials
         shell: bash
         run: |
@@ -62,7 +63,8 @@ jobs:
           migrator="$(openssl rand -hex 32)"
           app="$(openssl rand -hex 32)"
           worker="$(openssl rand -hex 32)"
-          for value in "$bootstrap" "$migrator" "$app" "$worker"; do
+          evaluator="$(openssl rand -hex 32)"
+          for value in "$bootstrap" "$migrator" "$app" "$worker" "$evaluator"; do
             echo "::add-mask::$value"
           done
           export POSTGRES_PASSWORD="$bootstrap"
@@ -82,10 +84,11 @@ jobs:
           CREATE ROLE imbalance_migrator LOGIN PASSWORD '$migrator' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
           CREATE ROLE imbalance_app LOGIN PASSWORD '$app' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
           CREATE ROLE imbalance_worker LOGIN PASSWORD '$worker' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+          CREATE ROLE imbalance_evaluator LOGIN PASSWORD '$evaluator' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
           ALTER DATABASE imbalance OWNER TO imbalance_migrator;
           CREATE DATABASE imbalance_upgrade OWNER imbalance_migrator;
           SQL
-          export CI_MIGRATOR_PASSWORD="$migrator" CI_APP_PASSWORD="$app" CI_WORKER_PASSWORD="$worker"
+          export CI_MIGRATOR_PASSWORD="$migrator" CI_APP_PASSWORD="$app" CI_WORKER_PASSWORD="$worker" CI_EVALUATOR_PASSWORD="$evaluator"
           node --input-type=module <<'JS'
           import {appendFileSync} from 'node:fs';
           function connection(user,password,database){
@@ -99,9 +102,11 @@ jobs:
           const migrator=process.env.CI_MIGRATOR_PASSWORD;
           const app=process.env.CI_APP_PASSWORD;
           const worker=process.env.CI_WORKER_PASSWORD;
+          const evaluator=process.env.CI_EVALUATOR_PASSWORD;
           const env={
             MIGRATION_DATABASE_URL:connection('imbalance_migrator',migrator,'imbalance'),
             TEST_MIGRATION_DATABASE_URL:connection('imbalance_migrator',migrator,'imbalance'),
+            TEST_EVALUATOR_DATABASE_URL:connection('imbalance_evaluator',evaluator,'imbalance'),
             TEST_WORKER_DATABASE_URL:connection('imbalance_worker',worker,'imbalance'),
             TEST_DATABASE_URL:connection('imbalance_app',app,'imbalance'),
             TEST_UPGRADE_DATABASE_URL:connection('imbalance_migrator',migrator,'imbalance_upgrade'),
@@ -119,6 +124,7 @@ jobs:
       - run: npm run test:e2e:m03
       - run: npm run test:e2e:m04
       - run: npm run test:e2e:m05
+      - run: npm run test:e2e:m06
       - name: Remove disposable database
         if: always()
         run: |

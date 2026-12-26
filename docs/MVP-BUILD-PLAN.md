@@ -176,6 +176,8 @@ Acceptance:
 
 Dependencies: M04–M05.
 
+Implementation evidence and disabled live certification gate: [M06 implementation](M06-IMPLEMENTATION.md). The development fixture is not an official certification.
+
 Build:
 - Artifact validators and independent evidence checks, employer accept/reject/correct flow, append-only outcome and performance events; no agent self-awarded success.
 - Private evaluation fixtures for lead relevance, source accuracy, research synthesis, repo status, policy boundaries and follow-through. Use held-out scenarios, versioned evaluator, fixed budgets and paired comparisons with repeated trials when practical.

@@ -156,6 +156,8 @@ The approved M05 contract adds bounded, revisioned organization and employment r
 
 Scope and authority are applied before local structured/semantic retrieval; bounded response, request count, storage and reserved-token policies are enforced outside creator code. Results are untrusted data, not automatically injected prompts. Creator harnesses decide how they learn. Free-form employer-derived portable text is not supported in the initial safety profile. No external embedding provider, fine-tuning, certification, professional score or universal learning loop. Live sandbox, live model/tokenizer and connector verification remain separate gates.
 
+M06 adds an independent trust control plane: immutable candidate/baseline bindings and synthetic evaluation reports, separate least-privilege evaluator recording, employer-private revision-bound feedback, and distinct certification/career ledgers. Creator/agent/app/worker cannot award official credit. The live certification and runtime gate remains fail-closed pending actual privately held-out evaluation and verified isolation; public fixtures are never eligible for official certification or reputation. See [M06 implementation](M06-IMPLEMENTATION.md).
+
 ### 4.1 Execution topology
 
 ```mermaid
