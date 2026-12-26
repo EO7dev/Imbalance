@@ -47,3 +47,18 @@ Both conditions have exactly one retrieval, one fixture evidence read, zero mode
 Seven assignments improved, one regressed, and six were unchanged (including one shared failure in a context with no applicable evidence-checking lesson). The regression is deliberate but observed: a generic uncertainty procedure over-refuses when explicitly newest-first evidence resolves an apparent conflict. This demonstrates the necessity of precise applicability and independent activation/evaluation rather than assuming more memory yields better outcomes.
 
 **Limitations and release gate:** this is a deterministic model-free reference fixture, not an actual model comparison or an authenticated sandbox/real connector exercise. No real provider or model tokenization was measured, no automatic learning or certification occurred, and no competency/performance claim follows. A live equal-model/tool/budget held-out evaluation, independent reviewed evidence, and the deferred M03/M04 isolation/provider acceptance remain required before production learning readiness. Aggregate M05 integration/CI and exact-head evidence are tracked separately.
+
+## Real PostgreSQL shortlist saturation regression (migration 012)
+
+The in-memory history benchmark does not establish recall in the actual PostgreSQL shortlist. A follow-up adversarial probe against PR candidate a959b70608707ff9fd14bb0f327a1447bb6fea8e used the actual fenced retrieval operation and two independent employers, one approved and pinned portable `verify-source` lesson, a validated local lesson, and the paraphrased query `confirm evidence` with the same research tag. The second employer had one memory per scope initially; then filled both normal memory scopes to 128 active entries apiece through the scoped application SQL functions. All 256 memories shared the matching tag. One strongly relevant organization commitment was a control. No external calls, sandbox, or model credentials were involved.
+
+| Candidate | History | SQL candidates | Portable in SQL window | Portable in final rank | Serialized bytes (2,048 cap) | Truncated |
+|---|---|---:|---|---|---:|---|
+| Original 011 | sparse | 4 | yes | yes | 1,159 | no |
+| Original 011 | dense | 256 | **no** | **no** | 1,881 | yes |
+| Corrected 012 | sparse | 4 | yes | yes | 1,159 | no |
+| Corrected 012 | dense | 256 | yes | yes | 1,883 | yes |
+
+This is an executed relevance defect, not a tenant leakage finding. At equal tag and whole-query substring scores, the original SQL ordered memories before lessons/transfers, so the 256-memory union could discard relevant professional knowledge before the host ranked it. The regression asserts candidate membership separately from ranked membership, presence of validated local experience, stronger commitment first, exact byte accounting, explicit truncation and final delivery authority. Corrected dense retrieval kept both the approved portable record and validated local lesson; local commitment still ranked first. The corrected test used the real worker store rather than only pure ranking. The measured single-case sparse/dense elapsed times include SQL and host calls and are not production throughput claims.
+
+Migration 012 is additive and preserves migration 011 and all old receipts. Reserve candidate lanes for applicable portable records (snapshot limit 64) and up to 64 applicable local lessons, leaving at least 128 slots for memory and other scored candidates. Scope, live fence, revocation, per-run count, candidate cap 256 and serialized budgets are unchanged. More than 64 applicable local lessons or other equally ranked records can still be truncated; general semantic recall, broad contradiction detection, production performance and real-model outcomes are not established.

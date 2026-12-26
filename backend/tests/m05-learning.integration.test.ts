@@ -4,7 +4,7 @@ import {randomUUID,randomBytes,createHash} from 'node:crypto';
 import pg from 'pg';
 import type {PoolClient} from 'pg';
 import {createWorkerStore} from '../src/modules/execution/store.js';
-import {M05Memory,M05Lesson,M05Transfer,M05Snapshot,M05Adoption,M05ProposalReceipt,M05RetrievedItem} from '@imbalance/contracts';
+import {M05Memory,M05Lesson,M05Transfer,M05Snapshot,M05Adoption,M05ProposalReceipt,M05RetrievedItem,M05RetrievalResult} from '@imbalance/contracts';
 const appUrl=process.env.TEST_DATABASE_URL,ownerUrl=process.env.TEST_MIGRATION_DATABASE_URL,workerUrl=process.env.TEST_WORKER_DATABASE_URL;
 if(!appUrl||!ownerUrl||!workerUrl)throw new Error('Real disposable M03 database roles required');
 for(const [address,role] of [[appUrl,'imbalance_app'],[ownerUrl,'imbalance_migrator'],[workerUrl,'imbalance_worker']] as const){
@@ -180,6 +180,32 @@ await test('M05 experience isolation and learning lifecycle real PostgreSQL',asy
   assert.equal((await adopt(B,b,sa.id,2)).revision,3);
   const catalog=await acting(B,async c=>(await c.query<Row>('SELECT imbalance.m05_employer_snapshots($1,$2) v',[b.org,b.emp])).rows.map(r=>r.v));
   assert.equal(catalog.length,2);assert.ok(!JSON.stringify(catalog).includes(ta.id));assert.ok(!JSON.stringify(catalog).includes(tb.id));
+ });
+ await t.test('real SQL shortlist retains approved experience and higher-priority local commitment at both memory quotas',async()=>{
+  await enqueue(B,b);runB=await claim();
+  const q={query:'confirm evidence',tags:['research'],context:'research' as const,byteBudget:2048,limit:16};
+  const w=createWorkerStore(worker),scope={runId:id(runB.runId),fence:id(runB.fence)};
+  const sparseStart=performance.now(),sparse=await retrieve(runB,1,q);
+  const sparseResult=M05RetrievalResult.parse(await w.experienceRetrieve!(scope,1,q));
+  assert.ok(getItems(sparse).some(x=>x.id===ta.id));
+  assert.ok(sparseResult.items.some(x=>x.id===ta.id));
+  console.log(JSON.stringify({phase:'sparse',candidates:getItems(sparse).length,portableInCandidates:true,portableInResult:true,bytes:sparseResult.bytesUsed,truncated:sparseResult.truncated,ms:performance.now()-sparseStart}));
+  for(const memoryScope of [null,b.emp])for(let i=0;i<127;i++){
+   await write(B,b,memoryScope,{...memoryBody,key:'decoy-'+i,kind:i===0&&memoryScope===null?'commitment':'fact',text:i===0&&memoryScope===null?'Confirm evidence before publication':'Calendar notes '+i,tags:['research']});
+  }
+  const start=performance.now(),dense=await retrieve(runB,2,q);
+  const ranked=M05RetrievalResult.parse(await w.experienceRetrieve!(scope,2,q));
+  const candidates=getItems(dense);
+  console.log(JSON.stringify({phase:'dense',candidates:candidates.length,portableInCandidates:candidates.some(x=>x.id===ta.id),portableInResult:ranked.items.some(x=>x.id===ta.id),first:ranked.items[0]?.kind,bytes:ranked.bytesUsed,truncated:ranked.truncated,ms:performance.now()-start}));
+  assert.equal(candidates.length,256);
+  assert.equal(ranked.items[0]?.kind,'commitment');
+  assert.ok(candidates.some(x=>x.id===ta.id),'SQL must retain approved applicable portable experience');
+  assert.ok(candidates.some(x=>x.id===lessonB),'SQL must retain applicable local validated lesson');
+  assert.ok(ranked.items.some(x=>x.id===ta.id),'host relevance must retain portable experience after shortlist');
+  assert.equal(ranked.truncated,true);assert.equal(ranked.bytesUsed,Buffer.byteLength(JSON.stringify(ranked),'utf8'));assert.ok(ranked.bytesUsed<=q.byteBudget);
+  assert.equal(await w.experienceDeliveryCurrent!(scope,2),true);
+  assert.equal(await deliverable(runB,10,'Synthetic shortlist benchmark completed'),true);
+  await finish(runB);
  });
  await t.test('pinned experience and delivery-time revocation; contradiction stays quarantined',async()=>{
   [runA,runB]=await claimBoth();
