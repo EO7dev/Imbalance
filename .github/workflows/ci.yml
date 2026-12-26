@@ -117,6 +117,21 @@ jobs:
       - run: npm run db:migrate
       - run: npm run db:migrate
       - run: npm run test:integration
+      - name: Isolate browser acceptance from adversarial database fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${GITHUB_ACTIONS:-}" = true
+          # Integration deliberately leaves unresolved reservations, which count
+          # toward the real worker concurrency cap. Preserve those records and
+          # migrate a separate, empty browser database; never clear reservations
+          # or relax the runtime gate. Fail if any prior connection remains.
+          docker exec -i imbalance-ci-db sh -eu -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec psql -h 127.0.0.1 -X -v ON_ERROR_STOP=1 -U imbalance_bootstrap -d postgres' <<'SQL'
+          ALTER DATABASE imbalance RENAME TO imbalance_integration_verified;
+          CREATE DATABASE imbalance OWNER imbalance_migrator;
+          SQL
+      - run: npm run db:migrate
+      - run: npm run db:migrate
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: npm run test:e2e:authenticated
