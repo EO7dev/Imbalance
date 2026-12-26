@@ -1,12 +1,13 @@
 import {createHash} from 'node:crypto';
 import type {Pool} from 'pg';
 import {z} from 'zod';
-import {ARTIFACT_MAX_FILES,ARTIFACT_MAX_BYTES,ARTIFACT_MAX_FILE_BYTES,ArtifactPath,M03Json,M04OperationRegistry,M04Approval,M04EffectResult,M04Receipt,M04DiscoveryResult,M04ObservedPartial,m04ResultMatchesRequest} from '@imbalance/contracts';
+import {ARTIFACT_MAX_FILES,ARTIFACT_MAX_BYTES,ARTIFACT_MAX_FILE_BYTES,ArtifactPath,M03Json,M04OperationRegistry,M04Approval,M04EffectResult,M04Receipt,M04DiscoveryResult,M04ObservedPartial,m04ResultMatchesRequest,M05RetrievedItem,M05_MAX_CANDIDATES,M05ProposalReceipt,m05RetrievalMatchesRequest,Id} from '@imbalance/contracts';
 import type {Fence} from './gateway.js';
 import {RuntimeFault} from './gateway.js';
 import {createManagedExecutor,ManagedClaim,ConnectorFault,GoogleConnectorFault} from '../managed-tools/index.js';
 import type {ManagedExecutorOptions} from '../managed-tools/index.js';
 import type {WorkerStore} from './worker.js';
+import {rankExperience} from '../learning/index.js';
 
 function receipt(scope:Fence,ordinal:number,kind:string) {
  const h=createHash('sha256').update(JSON.stringify(['m03-runtime-receipt',scope.runId,ordinal,kind])).digest('hex');
@@ -14,6 +15,7 @@ function receipt(scope:Fence,ordinal:number,kind:string) {
 }
 const StoredFile=z.strictObject({path:ArtifactPath,contentsBase64:z.string().max(Math.ceil(ARTIFACT_MAX_FILE_BYTES/3)*4)});
 const StoredArtifact=z.strictObject({registration:z.unknown(),files:z.array(StoredFile).max(ARTIFACT_MAX_FILES)});
+const ExperienceCandidates=z.strictObject({snapshotId:Id.nullable(),items:z.array(M05RetrievedItem).max(M05_MAX_CANDIDATES),truncated:z.boolean()});
 const Checkpoint=z.strictObject({version:z.number().int().nonnegative(),format:z.string(),state:M03Json});
 export function createWorkerStore(pool:Pool,managedOptions:ManagedExecutorOptions={}):WorkerStore{
  const executor=createManagedExecutor(managedOptions);
@@ -28,6 +30,7 @@ export function createWorkerStore(pool:Pool,managedOptions:ManagedExecutorOption
      case 'FORBIDDEN':throw new RuntimeFault('DENIED');
      case 'INVALID_INPUT':throw new RuntimeFault('INVALID_INPUT');
      case 'UNAVAILABLE':throw new RuntimeFault('UNAVAILABLE');
+     case 'BUDGET_EXHAUSTED':throw new RuntimeFault('BUDGET_EXHAUSTED');
      case 'IDEMPOTENCY_CONFLICT':throw new RuntimeFault('PROTOCOL_ERROR');
     }
    }
@@ -123,6 +126,23 @@ export function createWorkerStore(pool:Pool,managedOptions:ManagedExecutorOption
    if(await query('SELECT imbalance.m04_delivery_current($1::uuid,$2::uuid,$3::integer) AS result',params)!==true)throw new RuntimeFault('DENIED');
    return M04EffectResult.parse({receiptId:claim.id,operation:op,version:1,status:outcome,result:body});
   },
+  experienceRetrieve:async(scope,n,input)=>{
+   const params=[scope.runId,scope.fence,n];
+   // The SQL function reserves conservative bytes and stages only eligible
+   // scoped candidates under the existing run/fence. Never retry on lost ack.
+   const source=ExperienceCandidates.parse(await query('SELECT imbalance.m05_retrieval_candidates($1::uuid,$2::uuid,$3::integer,$4::jsonb) AS result',[...params,JSON.stringify(input)]));
+   const result=rankExperience(input,source);
+   const originals=new Map(source.items.map(item=>[item.id,JSON.stringify(item)]));
+   // Ranking may select only exact staged records, not invent or rewrite them.
+   if(result.snapshotId!==source.snapshotId||source.truncated&&!result.truncated||
+      result.items.some(item=>originals.get(item.id)!==JSON.stringify(item))||
+      !m05RetrievalMatchesRequest(input,result))throw new RuntimeFault('UNKNOWN_OUTCOME');
+   return result;
+  },
+  experienceDeliveryCurrent:async(scope,n)=>
+   await query('SELECT imbalance.m05_retrieval_current($1::uuid,$2::uuid,$3::integer) AS result',[scope.runId,scope.fence,n])===true,
+  experiencePropose:async(scope,n,input)=>M05ProposalReceipt.parse(await query(
+   'SELECT imbalance.m05_propose($1::uuid,$2::uuid,$3::integer,$4::jsonb) AS result',[scope.runId,scope.fence,n,JSON.stringify(input)])),
   finish:async(scope,outcome,usage,receipt)=>(await query('SELECT imbalance.m03_finish($1::uuid,$2::uuid,$3::text,$4::jsonb,$5::jsonb) AS result',[scope.runId,scope.fence,outcome,usage===null?null:JSON.stringify(usage),JSON.stringify(receipt)]))===true
  }
 }

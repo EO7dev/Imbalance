@@ -9,8 +9,8 @@
     "dev": "tsx --env-file-if-exists=.env src/entrypoints/api.ts",
     "start": "node dist/entrypoints/api.js",
     "db:migrate": "node --env-file-if-exists=.env --experimental-strip-types src/infrastructure/migrate.ts",
-    "test": "node --experimental-strip-types --test tests/domain.test.ts && node --import tsx --test tests/m02-provider.test.ts && node --import tsx --test tests/m03-artifact.test.ts tests/m03-sandbox.test.ts tests/m03-worker.test.ts && node --import tsx --test tests/m04-network.test.ts tests/m04-research.test.ts tests/m04-github.test.ts tests/m04-google.test.ts",
-    "test:integration": "node --import tsx --test --test-concurrency=1 tests/database-boundaries.integration.test.ts tests/migration.integration.test.ts tests/postgres.integration.test.ts tests/restart.integration.test.mjs tests/m02-registry.integration.test.ts tests/m02-http.integration.test.ts tests/m02-upgrade.integration.test.ts tests/m03-runtime.integration.test.ts tests/m03-registry.integration.test.ts tests/m04-runtime.integration.test.ts tests/m04-oauth.integration.test.ts",
+    "test": "node --experimental-strip-types --test tests/domain.test.ts && node --import tsx --test tests/m02-provider.test.ts && node --import tsx --test tests/m03-artifact.test.ts tests/m03-sandbox.test.ts tests/m03-worker.test.ts && node --import tsx --test tests/m04-network.test.ts tests/m04-research.test.ts tests/m04-github.test.ts tests/m04-google.test.ts && node --import tsx --test tests/m05-retrieval.test.ts",
+    "test:integration": "node --import tsx --test --test-concurrency=1 tests/database-boundaries.integration.test.ts tests/migration.integration.test.ts tests/postgres.integration.test.ts tests/restart.integration.test.mjs tests/m02-registry.integration.test.ts tests/m02-http.integration.test.ts tests/m02-upgrade.integration.test.ts tests/m03-runtime.integration.test.ts tests/m03-registry.integration.test.ts tests/m04-runtime.integration.test.ts tests/m04-oauth.integration.test.ts tests/m05-learning.integration.test.ts",
     "start:worker": "node dist/entrypoints/worker.js"
   },
   "dependencies": {

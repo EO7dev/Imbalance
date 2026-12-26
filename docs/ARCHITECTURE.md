@@ -150,6 +150,12 @@ M04 extends the M03 fenced runtime, not a second gateway. Creator ceilings and t
 
 Credentialed operations are disabled in the production worker composition for this candidate. Provider adapters and OAuth orchestration are fixture-tested; actual scoped connector authorization, provider pricing/egress and live isolated runtime remain release gates. Public research retrieval validates HTTPS destinations, all DNS answers and pinned addresses; it does not constitute comprehensive data-loss prevention. See M04 implementation and verification reports for exact bounds.
 
+### M05 professional learning boundary
+
+The approved M05 contract adds bounded, revisioned organization and employment records, immutable lesson proposals linked to scoped execution evidence, and an employer review gate. The creator sees only explicitly consented generalized vocabulary, not the original lesson or evidence. Source-employer consent and distinct creator review precede immutable portable snapshot publication. Employers explicitly opt into a snapshot with a revision-bound exact execution pin; the worker records its snapshot at claim. Revocation and expiry override pins. A snapshot does not contain grants, provider credentials, task history or another employer’s content.
+
+Scope and authority are applied before local structured/semantic retrieval; bounded response, request count, storage and reserved-token policies are enforced outside creator code. Results are untrusted data, not automatically injected prompts. Creator harnesses decide how they learn. Free-form employer-derived portable text is not supported in the initial safety profile. No external embedding provider, fine-tuning, certification, professional score or universal learning loop. Live sandbox, live model/tokenizer and connector verification remain separate gates.
+
 ### 4.1 Execution topology
 
 ```mermaid
@@ -159,7 +165,7 @@ flowchart TD
   Auth --> UseCases[Application use cases]
   UseCases --> DB[(PostgreSQL)]
   UseCases --> Outbox[Transactional outbox]
-  Outbox --> Queue[pg-boss durable queue]
+  Outbox --> Queue[PostgreSQL durable queue]
   Queue --> Worker[Backend worker process]
   Worker --> Runtime[Isolated creator-owned Node.js agent]
   Runtime --> Context[Employment-scoped checkpoint storage]

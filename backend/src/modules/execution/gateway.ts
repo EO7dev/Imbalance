@@ -1,5 +1,5 @@
-import {parseM03Frame,encodeM03Frame,M03AgentFrame,M03Response,M03Checkpoint,M03Receipt,M03_MAX_REQUESTS,M04OperationEnvelope,M04OperationRegistry,M04DiscoveryResult,M04EffectResult,M03Json,m04ResultMatchesRequest} from '@imbalance/contracts';
-import type {M03RuntimeError,M03CheckpointWrite,M03Deliverable,ToolId,M04OperationEnvelope as ManagedEnvelope} from '@imbalance/contracts';
+import {parseM03Frame,encodeM03Frame,M03AgentFrame,M03Response,M03Checkpoint,M03Receipt,M03_MAX_REQUESTS,M04OperationEnvelope,M04OperationRegistry,M04DiscoveryResult,M04EffectResult,M03Json,m04ResultMatchesRequest,M05RetrievalResult,M05ProposalReceipt,m05RetrievalMatchesRequest} from '@imbalance/contracts';
+import type {M03RuntimeError,M03CheckpointWrite,M03Deliverable,ToolId,M04OperationEnvelope as ManagedEnvelope,M05Retrieve,M05LessonProposal} from '@imbalance/contracts';
 
 export type Fence={runId:string;fence:string};
 export interface RuntimeGatewayStore {
@@ -10,6 +10,9 @@ export interface RuntimeGatewayStore {
  deliverable(scope:Fence,ordinal:number,deliverable:M03Deliverable):Promise<unknown>;
  discoverManaged?(scope:Fence):Promise<unknown>;
  managedTool?(scope:Fence,ordinal:number,envelope:ManagedEnvelope,signal:AbortSignal):Promise<unknown>;
+ experienceRetrieve?(scope:Fence,ordinal:number,input:M05Retrieve):Promise<unknown>;
+ experienceDeliveryCurrent?(scope:Fence,ordinal:number):Promise<boolean>;
+ experiencePropose?(scope:Fence,ordinal:number,input:M05LessonProposal):Promise<unknown>;
 }
 export class RuntimeFault extends Error {constructor(readonly code:M03RuntimeError){super(code)}}
 export interface GatewayOptions {
@@ -25,10 +28,14 @@ export function createRuntimeGateway(options:GatewayOptions) {
  const grants=new Set(options.grants);
  let ordinal=0, terminal:'completed'|'failed'|null=null,busy=false,poisoned=false;
  const now=options.now??Date.now;
- async function current(){
+ function currentDeadline(){
   if(signal.aborted)throw new RuntimeFault('CANCELLED');
   if(now()>=options.deadlineAt)throw new RuntimeFault('DEADLINE_EXCEEDED');
+ }
+ async function current(){
+  currentDeadline();
   if(!await store.current(scope))throw new RuntimeFault('STALE');
+  currentDeadline();
  }
  async function handle(raw:string):Promise<string|null>{
   if(poisoned||busy||terminal!==null){poisoned=true;throw new RuntimeFault('PROTOCOL_ERROR')}
@@ -77,6 +84,23 @@ export function createRuntimeGateway(options:GatewayOptions) {
       if(result.status==='unknown'){poisoned=true;return refusal('UNKNOWN_OUTCOME');}
       await current();
       return response(M03Json.parse(result));
+     }
+     case 'experience.retrieve': {
+      if(!store.experienceRetrieve||!store.experienceDeliveryCurrent)return refusal('UNAVAILABLE');
+      const result=M05RetrievalResult.parse(await store.experienceRetrieve(scope,ordinal,frame.input));
+      if(!m05RetrievalMatchesRequest(frame.input,result))throw new RuntimeFault('UNKNOWN_OUTCOME');
+      await current();
+      // A separate durable check protects against revocation since candidate
+      // staging. Do not await anything else before serializing the result.
+      if(await store.experienceDeliveryCurrent(scope,ordinal)!==true)throw new RuntimeFault('DENIED');
+      currentDeadline();
+      return response(M03Json.parse(result));
+     }
+     case 'experience.propose': {
+      if(!store.experiencePropose)return refusal('UNAVAILABLE');
+      const receipt=M05ProposalReceipt.parse(await store.experiencePropose(scope,ordinal,frame.input));
+      currentDeadline();
+      return response(M03Json.parse(receipt));
      }
      case 'model.request':
       // M02 only supports an inert preflight probe, NOT billable model work.
