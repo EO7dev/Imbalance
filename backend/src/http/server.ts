@@ -15,6 +15,7 @@ import {registerM04,registerM04Google} from './m04.js';
 import {registerM05} from './m05.js';
 import {registerM06} from './m06.js';
 import {registerM07} from './m07.js';
+import {registerM08} from './m08.js';
 import {registerM07Stream} from './m07-stream.js';
 import type {M04GoogleServices} from './m04.js';
 import type {M02Services} from './m02.js';
@@ -111,6 +112,7 @@ export function buildServer(database:Database,verify:Verifier,m02?:M02Services,m
  registerM05(app,actor);
  registerM06(app,actor);
  registerM07(app,actor);
+ registerM08(app,actor);
  registerM07Stream(app,actor);
  registerM04Google(app,database,async req=>{
   const principal=await verify(req.headers.authorization);

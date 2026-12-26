@@ -117,5 +117,15 @@ await test('M03 durable runtime, two tenants, real role isolation and uncertain 
   await assert.rejects(()=>work('SELECT imbalance.m03_heartbeat($1,$2) v',bind(runB)),/STALE_REVISION/);
   await work('SELECT imbalance.m03_finish($1,$2,$3,$4::jsonb,$5::jsonb) v',[...bind(runB),'cancelled',json(used),json({sandboxId:null,cleanupConfirmed:false,exitCode:null})]);
  });
+ await t.test('M08 metadata export retains uncertain usage and cleanup without leaking another employer or checkpoints',async()=>{
+  const exported=await app(A,'SELECT imbalance.m08_export($1,$2) v',[a.org,a.emp]) as Row;
+  const costs=exported.costs as Row;assert.equal(costs.uncertainRuns,1);assert.equal(costs.outstandingReservedMicros,100000);assert.equal(costs.unconfirmedCleanup,1);
+  assert.equal(exported.scope,'employment_metadata_only');assert.ok((exported.tasks as Row[]).some(t=>t.id===taskA));
+  assert.ok(!(exported.tasks as Row[]).some(t=>t.id===taskB));assert.ok(!JSON.stringify(exported).includes('synthetic A'));assert.ok(!JSON.stringify(exported).includes('synthetic-sandbox'));
+  await assert.rejects(()=>app(B,'SELECT imbalance.m08_export($1,$2) v',[a.org,a.emp]),/NOT_FOUND/);
+  await app(A,"SELECT imbalance.transition_employment($1,$2,'terminated',1) v",[a.org,a.emp]);
+  const terminal=await app(A,'SELECT imbalance.m08_export($1,$2) v',[a.org,a.emp]) as Row;
+  assert.equal(terminal.status,'terminated');assert.deepEqual(terminal.costs,costs);
+ });
  }finally{await Promise.all([pool.end(),worker.end(),owner.end()]);}
 });
