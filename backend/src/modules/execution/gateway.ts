@@ -1,5 +1,5 @@
-import {parseM03Frame,encodeM03Frame,M03AgentFrame,M03Response,M03Checkpoint,M03Receipt,M03_MAX_REQUESTS} from '@imbalance/contracts';
-import type {M03RuntimeError,M03Json,M03CheckpointWrite,M03Deliverable,ToolId} from '@imbalance/contracts';
+import {parseM03Frame,encodeM03Frame,M03AgentFrame,M03Response,M03Checkpoint,M03Receipt,M03_MAX_REQUESTS,M04OperationEnvelope,M04OperationRegistry,M04DiscoveryResult,M04EffectResult,M03Json,m04ResultMatchesRequest} from '@imbalance/contracts';
+import type {M03RuntimeError,M03CheckpointWrite,M03Deliverable,ToolId,M04OperationEnvelope as ManagedEnvelope} from '@imbalance/contracts';
 
 export type Fence={runId:string;fence:string};
 export interface RuntimeGatewayStore {
@@ -8,6 +8,8 @@ export interface RuntimeGatewayStore {
  checkpointWrite(scope:Fence,write:M03CheckpointWrite,format:string):Promise<unknown>;
  progress(scope:Fence,ordinal:number,message:string):Promise<unknown>;
  deliverable(scope:Fence,ordinal:number,deliverable:M03Deliverable):Promise<unknown>;
+ discoverManaged?(scope:Fence):Promise<unknown>;
+ managedTool?(scope:Fence,ordinal:number,envelope:ManagedEnvelope,signal:AbortSignal):Promise<unknown>;
 }
 export class RuntimeFault extends Error {constructor(readonly code:M03RuntimeError){super(code)}}
 export interface GatewayOptions {
@@ -58,16 +60,30 @@ export function createRuntimeGateway(options:GatewayOptions) {
      }
      case 'progress.report':return response(M03Receipt.parse(await store.progress(scope,ordinal,frame.input.message)));
      case 'deliverable.submit':return response(M03Receipt.parse(await store.deliverable(scope,ordinal,frame.input)));
-     case 'tool.request':
-      // A grant is only a ceiling. No resource grant, verified connector or
-      // exact approval is available in M03 for these metadata-only tools.
-      return refusal(grants.has(frame.input.tool)?'UNAVAILABLE':'DENIED');
+     case 'tool.discover': {
+      if(!store.discoverManaged)return refusal('UNAVAILABLE');
+      const result=M04DiscoveryResult.parse(await store.discoverManaged(scope));
+      if(result.capabilities.some(c=>!grants.has(M04OperationRegistry[c.operation].tool)))throw new RuntimeFault('DENIED');
+      return response(M03Json.parse(result));
+     }
+     case 'tool.request': {
+      if(!grants.has(frame.input.tool))return refusal('DENIED');
+      const parsed=M04OperationEnvelope.safeParse(frame.input.arguments);
+      // Legacy metadata-only requests remain unavailable as before.
+      if(!parsed.success||!store.managedTool)return refusal('UNAVAILABLE');
+      if(M04OperationRegistry[parsed.data.operation].tool!==frame.input.tool)return refusal('DENIED');
+      const result=M04EffectResult.parse(await store.managedTool(scope,ordinal,parsed.data,signal));
+      if(!m04ResultMatchesRequest(parsed.data,result))throw new RuntimeFault('UNKNOWN_OUTCOME');
+      if(result.status==='unknown'){poisoned=true;return refusal('UNKNOWN_OUTCOME');}
+      await current();
+      return response(M03Json.parse(result));
+     }
      case 'model.request':
       // M02 only supports an inert preflight probe, NOT billable model work.
       return refusal('UNAVAILABLE');
     }
    }catch(e){
-    if(e instanceof RuntimeFault)return refusal(e.code);
+    if(e instanceof RuntimeFault){if(e.code==='UNKNOWN_OUTCOME')poisoned=true;return refusal(e.code);}
     // DB errors may hide a committed write; do not replay or claim failure.
     poisoned=true;return refusal('UNKNOWN_OUTCOME');
    }

@@ -1,9 +1,11 @@
 import {createHash} from 'node:crypto';
 import type {Pool} from 'pg';
 import {z} from 'zod';
-import {ARTIFACT_MAX_FILES,ARTIFACT_MAX_BYTES,ARTIFACT_MAX_FILE_BYTES,ArtifactPath,M03Json} from '@imbalance/contracts';
+import {ARTIFACT_MAX_FILES,ARTIFACT_MAX_BYTES,ARTIFACT_MAX_FILE_BYTES,ArtifactPath,M03Json,M04OperationRegistry,M04Approval,M04EffectResult,M04Receipt,M04DiscoveryResult,M04ObservedPartial,m04ResultMatchesRequest} from '@imbalance/contracts';
 import type {Fence} from './gateway.js';
 import {RuntimeFault} from './gateway.js';
+import {createManagedExecutor,ManagedClaim,ConnectorFault,GoogleConnectorFault} from '../managed-tools/index.js';
+import type {ManagedExecutorOptions} from '../managed-tools/index.js';
 import type {WorkerStore} from './worker.js';
 
 function receipt(scope:Fence,ordinal:number,kind:string) {
@@ -13,7 +15,8 @@ function receipt(scope:Fence,ordinal:number,kind:string) {
 const StoredFile=z.strictObject({path:ArtifactPath,contentsBase64:z.string().max(Math.ceil(ARTIFACT_MAX_FILE_BYTES/3)*4)});
 const StoredArtifact=z.strictObject({registration:z.unknown(),files:z.array(StoredFile).max(ARTIFACT_MAX_FILES)});
 const Checkpoint=z.strictObject({version:z.number().int().nonnegative(),format:z.string(),state:M03Json});
-export function createWorkerStore(pool:Pool):WorkerStore{
+export function createWorkerStore(pool:Pool,managedOptions:ManagedExecutorOptions={}):WorkerStore{
+ const executor=createManagedExecutor(managedOptions);
  async function query(sql:string,args:unknown[]=[]):Promise<unknown>{
   let r;
   try{r=await pool.query<{result:unknown}>(sql,args)}catch(e){
@@ -74,6 +77,51 @@ export function createWorkerStore(pool:Pool):WorkerStore{
    const content=d.mediaType==='text/plain'&&typeof d.content==='string'?d.content:JSON.stringify(d.content);
    await acknowledged(await query('SELECT imbalance.m03_submit_deliverable($1::uuid,$2::uuid,$3::integer,$4::text,$5::text) AS result',[scope.runId,scope.fence,n,d.name,content]));
    return receipt(scope,n,'deliverable')
+  },
+  discoverManaged:async scope=>{const result=M04DiscoveryResult.parse(await fn('SELECT imbalance.m04_discover($1::uuid,$2::uuid) AS result',scope));return {capabilities:result.capabilities.filter(g=>executor.supports(g.operation))};},
+  managedTool:async(scope,n,envelope,signal)=>{
+   const op=envelope.operation,definition=M04OperationRegistry[op];
+   const params=[scope.runId,scope.fence,n];
+   // All credential-bearing adapters remain disconnected until provider and
+   // cost attestation is configured. No placeholder credentials or fake success.
+   if(!executor.supports(op))throw new RuntimeFault('UNAVAILABLE');
+   const reserved=await query('SELECT imbalance.m03_reserve_effect($1::uuid,$2::uuid,$3::integer,$4::text,$5::jsonb,$6::jsonb) AS result',
+    [...params,definition.tool,JSON.stringify(envelope),JSON.stringify({toolCalls:definition.maxUnits})]);
+   if(reserved!==true){
+    const raw=await query('SELECT imbalance.m04_effect_status($1::uuid,$2::uuid,$3::integer,$4::uuid,$5::jsonb) AS result',[...params,envelope.grantId,JSON.stringify(envelope.arguments)]);
+    const pending=z.strictObject({approval:M04Approval}).safeParse(raw);
+    if(pending.success&&pending.data.approval.state==='pending')return M04EffectResult.parse({receiptId:null,operation:op,version:1,status:'approval_required',result:null,approvalId:pending.data.approval.id});
+    const previous=z.strictObject({receipt:M04Receipt,result:M03Json}).safeParse(raw);
+    if(!previous.success||previous.data.receipt.operation!==op)throw new RuntimeFault('UNKNOWN_OUTCOME');
+    // Never replay a reserved/dispatching or unknown effect.
+    const state=previous.data.receipt.state;
+    if(state==='reserved'||state==='dispatching'||state==='unknown')throw new RuntimeFault('UNKNOWN_OUTCOME');
+    return M04EffectResult.parse({receiptId:previous.data.receipt.id,operation:op,version:1,status:state,result:previous.data.result});
+   }
+   const claim=ManagedClaim.parse(
+    await query('SELECT imbalance.m04_claim_effect($1::uuid,$2::uuid,$3::integer) AS result',params));
+   if(claim.operation!==op||claim.reservedUnits!==definition.maxUnits)throw new RuntimeFault('UNKNOWN_OUTCOME');
+   let outcome:'completed'|'partial'|'failed'|'unknown'='unknown',used:number|null=null,body:unknown=null,reference:string|null=null;
+   try{
+    const observed=await executor.execute(claim,signal,async()=>{
+     if(signal.aborted||await query('SELECT imbalance.m04_effect_current($1::uuid,$2::uuid,$3::integer) AS result',params)!==true)throw new RuntimeFault('STALE');
+    });
+    body=definition.output.parse(observed.result);reference=observed.externalReference;
+    if(!Number.isInteger(observed.units)||observed.units<0||observed.units>claim.reservedUnits)throw new RuntimeFault('UNKNOWN_OUTCOME');
+    used=observed.units;outcome=observed.partial||M04ObservedPartial(op,M03Json.parse(body))?'partial':'completed';
+    if(!m04ResultMatchesRequest(envelope,M04EffectResult.parse({receiptId:claim.id,operation:op,version:1,status:outcome,result:body})))throw new RuntimeFault('UNKNOWN_OUTCOME');
+   }catch(error){
+    outcome='unknown';used=null;body=null;reference=null;
+    // An unsuccessful read may have performed HTTP requests before the error.
+    // Conservatively retain its full reservation unless cancellation was proven
+    // before transport; no guessing usage, retries, or provider text in receipts.
+    if(error instanceof ConnectorFault&&!error.uncertain||error instanceof GoogleConnectorFault&&error.outcome==='failed'){outcome='failed';used=claim.reservedUnits;body=null;}
+   }
+   const settled=await query('SELECT imbalance.m03_settle_effect($1::uuid,$2::uuid,$3::integer,$4::text,$5::jsonb,$6::text) AS result',
+    [...params,outcome,used===null?null:JSON.stringify({toolCalls:used}),JSON.stringify({result:body,externalReference:reference})]);
+   if(settled!==true||outcome==='unknown')throw new RuntimeFault('UNKNOWN_OUTCOME');
+   if(await query('SELECT imbalance.m04_delivery_current($1::uuid,$2::uuid,$3::integer) AS result',params)!==true)throw new RuntimeFault('DENIED');
+   return M04EffectResult.parse({receiptId:claim.id,operation:op,version:1,status:outcome,result:body});
   },
   finish:async(scope,outcome,usage,receipt)=>(await query('SELECT imbalance.m03_finish($1::uuid,$2::uuid,$3::text,$4::jsonb,$5::jsonb) AS result',[scope.runId,scope.fence,outcome,usage===null?null:JSON.stringify(usage),JSON.stringify(receipt)]))===true
  }

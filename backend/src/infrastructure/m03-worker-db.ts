@@ -5,6 +5,7 @@ const functions=[
  'm03_checkpoint_read(uuid,uuid)','m03_checkpoint_write(uuid,uuid,integer,text,jsonb)','m03_record_progress(uuid,uuid,integer,text)',
  'm03_submit_deliverable(uuid,uuid,integer,text,text)','m03_finish(uuid,uuid,text,jsonb,jsonb)','m03_recover()',
  'm03_reserve_effect(uuid,uuid,integer,text,jsonb,jsonb)','m03_settle_effect(uuid,uuid,integer,text,jsonb,text)',
+ 'm04_discover(uuid,uuid)','m04_claim_effect(uuid,uuid,integer)','m04_effect_current(uuid,uuid,integer)','m04_delivery_current(uuid,uuid,integer)','m04_effect_status(uuid,uuid,integer,uuid,jsonb)',
  'm03_begin_build(uuid,uuid)','m03_finish_build(uuid,uuid,text,jsonb,jsonb)','m03_fail_build(uuid,uuid,boolean)','m03_worker_artifact(uuid,uuid)'
 ].map(x=>'imbalance.'+x);
 export async function checkM03WorkerRole(pool:pg.Pool):Promise<void>{
