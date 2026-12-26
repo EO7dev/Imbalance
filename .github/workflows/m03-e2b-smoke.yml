@@ -1,4 +1,4 @@
-name: M03 one-shot E2B diagnostic
+name: M03 corrected one-shot E2B diagnostic
 on:
   push:
     branches: ['m03/e2b-live-smoke']
@@ -43,7 +43,7 @@ jobs:
           const client = new E2B({apiKey:key, domain:'e2b.app',debug:false,retries:0,requestTimeoutMs:8000});
           const metadata = {imbalanceSmoke:randomUUID(),purpose:'synthetic-m03-one-shot'};
           const opts = {requestTimeoutMs:8000, retries:0};
-          const one = {timeoutMs:60000,cpuCount:1,memoryMB:512,metadata,idempotencyKey:metadata.imbalanceSmoke,envs:{},allowInternetAccess:false,network:{allowOut:[],denyOut:['0.0.0.0/0','::/0'],dnsServers:[],allowPublicTraffic:false,exposeLocalhostPorts:false},lifecycle:{onTimeout:'kill',autoResume:false},volumeMounts:{},...opts};
+          const one = {timeoutMs:60000,metadata,idempotencyKey:metadata.imbalanceSmoke,envs:{},allowInternetAccess:false,network:{allowOut:[],denyOut:['0.0.0.0/0','::/0'],dnsServers:[],allowPublicTraffic:false,exposeLocalhostPorts:false},lifecycle:{onTimeout:'kill',autoResume:false},volumeMounts:{},...opts};
           let box, attempted=false, ok=false, clean=false, stage='preflight';
           const matches = i => i.metadata?.imbalanceSmoke===metadata.imbalanceSmoke && i.metadata?.purpose===metadata.purpose;
           const emptyArray = x => Array.isArray(x) && x.length === 0;
@@ -54,16 +54,32 @@ jobs:
             try { await client.Sandbox.getInfo(id,opts); return false; } catch(e) { return e instanceof SandboxNotFoundError; }
           }
           try {
-            const template=await client.Template.getInfo('base',opts);
-            console.log('Preflight public-base lookup:', JSON.stringify({public:template.public===true,defaultTemplate:template.isDefault===true,buildReady:template.buildStatus==='ready'}));
-            if(template.public!==true||template.isDefault!==true||template.buildStatus!=='ready'||typeof template.templateId!=='string') throw new Error('template-blocked');
+            // The get-template-v2 endpoint scopes details to owned templates.
+            // Public platform defaults have an independent documented discovery API.
+            const response=await fetch('https://api.e2b.app/default-templates',{headers:{'X-API-Key':key,'Accept':'application/json'},redirect:'error',signal:AbortSignal.timeout(8000)});
+            console.log('Default-template discovery HTTP status:',response.status);
+            if(!response.ok||!response.body||!response.headers.get('content-type')?.includes('application/json')) throw new Error('template-discovery-blocked');
+            const reader=response.body.getReader(), chunks=[]; let length=0;
+            try{
+              while(true){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>262144)throw new Error('template-response-limit');chunks.push(Buffer.from(value));}
+            }finally{await reader.cancel();}
+            const templates=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+            if(!Array.isArray(templates)||templates.length>64)throw new Error('template-response-invalid');
+            // Exact public base ID observed in the E2B project console, never a name fallback.
+            const candidates=templates.filter(t=>t&&t.templateID==='w4pbvk3i2051xbo8qsa1'&&t.public===true&&t.isDefault===true&&(t.aliases?.includes('base')||t.names?.includes('base')||t.names?.includes('e2b/base')));
+            if(candidates.length!==1)throw new Error('template-id-not-confirmed');
+            const template=candidates[0];
+            const cpu=template.cpuCount,ram=template.memoryMB,diskMB=template.diskSizeMB;
+            const resourceBound=Number.isInteger(cpu)&&cpu>=1&&cpu<=2&&Number.isInteger(ram)&&ram>=128&&ram<=1024&&Number.isInteger(diskMB)&&diskMB>0&&diskMB<=25000;
+            console.log('Public default readback:',JSON.stringify({exactID:true,public:template.public===true,defaultTemplate:template.isDefault===true,buildReady:template.buildStatus==='ready',buildIDPresent:typeof template.buildID==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(template.buildID),resourceBound,cpu:Number.isInteger(cpu)?cpu:null,ram:Number.isInteger(ram)?ram:null,diskMB:Number.isInteger(diskMB)?diskMB:null}));
+            if(template.buildStatus!=='ready'||typeof template.buildID!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(template.buildID)||!resourceBound)throw new Error('template-blocked');
             stage='create'; attempted=true;
-            box=await client.Sandbox.create(template.templateId,one);
+            box=await client.Sandbox.create(template.templateID,{...one,cpuCount:cpu,memoryMB:ram});
             stage='readback';
             const i=await client.Sandbox.getInfo(box.sandboxId,opts), n=i.network;
             const checks={
-              identity:matches(i)&&i.sandboxId===box.sandboxId&&i.templateId===template.templateId&&i.state==='running',
-              cpu:i.cpuCount===1,memory:i.memoryMB===512,ttl:i.endAt.getTime()>Date.now()&&i.endAt.getTime()-i.startedAt.getTime()<=60000,
+              identity:matches(i)&&i.sandboxId===box.sandboxId&&i.templateId===template.templateID&&i.state==='running',
+              cpu:i.cpuCount===cpu,memory:i.memoryMB===ram,ttl:i.endAt.getTime()>Date.now()&&i.endAt.getTime()-i.startedAt.getTime()<=60000,
               ipv4:i.allowInternetAccess===false&&n?.denyOut?.includes('0.0.0.0/0')===true,
               ipv6:n?.denyOut?.includes('::/0')===true,
               noAllow:emptyArray(n?.allowOut),noDns:emptyArray(n?.dnsServers),
@@ -75,7 +91,7 @@ jobs:
             console.log('Strict provider readback:',JSON.stringify(checks));
             stage='metrics';
             const metrics=await client.Sandbox.getMetrics(box.sandboxId,opts);
-            const disk=metrics.length>0&&metrics.length<=1024&&metrics.every(m=>Number.isSafeInteger(m.diskTotal)&&m.diskTotal>0);
+            const disk=metrics.length>0&&metrics.length<=1024&&metrics.every(m=>Number.isSafeInteger(m.diskTotal)&&m.diskTotal>0&&m.diskTotal<=25000*1024*1024);
             console.log('Disk metric available:',disk);
             if(!Object.values(checks).every(Boolean)||!disk) throw new Error('policy-blocked');
             stage='trusted-synthetic-command';
