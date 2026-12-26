@@ -1,4 +1,4 @@
-name: M01–M06 acceptance
+name: M01–M07 acceptance
 on:
   push:
   pull_request:
@@ -125,6 +125,7 @@ jobs:
       - run: npm run test:e2e:m04
       - run: npm run test:e2e:m05
       - run: npm run test:e2e:m06
+      - run: npm run test:e2e:m07
       - name: Remove disposable database
         if: always()
         run: |

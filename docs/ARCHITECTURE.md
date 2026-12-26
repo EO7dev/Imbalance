@@ -158,6 +158,8 @@ Scope and authority are applied before local structured/semantic retrieval; boun
 
 M06 adds an independent trust control plane: immutable candidate/baseline bindings and synthetic evaluation reports, separate least-privilege evaluator recording, employer-private revision-bound feedback, and distinct certification/career ledgers. Creator/agent/app/worker cannot award official credit. The live certification and runtime gate remains fail-closed pending actual privately held-out evaluation and verified isolation; public fixtures are never eligible for official certification or reputation. See [M06 implementation](M06-IMPLEMENTATION.md).
 
+M07 adds employer workspace projections, employment-scoped message links over M03 SDK events, commit-ordered durable metadata journal, bounded authenticated SSE replay and explicit resync, notification preferences and in-app inbox, and a safe installable PWA. Browser is not an authority or offline queue. Live provider execution and external push remain blocked; see [M07 implementation](M07-IMPLEMENTATION.md).
+
 ### 4.1 Execution topology
 
 ```mermaid

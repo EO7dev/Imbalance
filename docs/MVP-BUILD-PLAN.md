@@ -194,6 +194,8 @@ Acceptance:
 
 Dependencies: M03–M06.
 
+Development baseline implementation and release gating: [M07 implementation](M07-IMPLEMENTATION.md). External push and real sandbox remain independently gated.
+
 Build:
 - Mobile-first Home, Chat, Work, Employee and Studio navigation; role-specific screens, evidence drilldown, ranked leads, tasks, approvals, notification inbox and employment controls.
 - Durable messages and SSE reconnect cursor; streaming display is not source of truth. Follow-up questions retrieve briefing evidence and live data when permitted. Explicit task creation and cancellation with state feedback.

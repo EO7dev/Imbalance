@@ -42,13 +42,24 @@ async function fixture(){
   const key=randomUUID(),agentName='M07 evaluation fixture '+key.slice(0,8),orgName='M07 employer fixture '+key.slice(0,8);
   const agent=C.Id.parse(await exec('creator','SELECT imbalance.create_agent($1,$2) v',[agentName,randomUUID()]));
   const creator=C.Id.parse((await owner.query<Row>('SELECT creator_id FROM imbalance.agents WHERE id=$1',[agent])).rows[0]?.creator_id);
-  const cred=randomUUID(),artifact=randomUUID(),build=randomUUID(),digest='f'.repeat(64),commit='a'.repeat(40),repository='fixture/m07-ui',repositoryId=Number.parseInt(key.replace(/-/g,'').slice(0,10),16)+1;
+  const artifact=randomUUID(),build=randomUUID(),digest='f'.repeat(64),commit='a'.repeat(40),repository='fixture/m07-ui',repositoryId=Number.parseInt(key.replace(/-/g,'').slice(0,10),16)+1;
   const grants=['research.read'],budget={maxCostMicros:100000,maxTokens:10000,maxToolCalls:50,maxSeconds:300,maxComputeSeconds:1200,maxStorageBytes:100000};
   const config={role:'Fixture',instructions:'Test M07 browser controls',responsibilities:['One'],procedures:['One'],capabilities:grants,limits:{maxTokens:10000,maxToolCalls:50,maxSeconds:300,maxCostMicros:100000}};
-  await exec('creator','SELECT imbalance.m02_create_provider($1,$2,$3,$4,$5,$6,$7,$8,$9) v',[cred,'Fixture','fixture/model','fixture/region','test-key','A'.repeat(16),'B'.repeat(43),'C'.repeat(22),'d'.repeat(64)]);
-  const probe=randomUUID();
-  await exec('creator','SELECT imbalance.m02_begin_probe($1,1,$2) v',[cred,probe]);
-  await exec('creator',"SELECT imbalance.m02_finish_probe($1,1,$2,'ready',NULL,$3::jsonb) v",[cred,probe,JSON.stringify({generationRef:'gen-test-evidence',promptTokens:10,completionTokens:2,totalTokens:12,costUsd:0})]);
+  // M05/M06 already consumed four probes for this real synthetic creator in
+  // the full regression database. M07's two independent viewport identities
+  // can legitimately share the same creator-owned, currently validated fixture
+  // provider connection. Do not bypass, reset or weaken the five-probe limit.
+  const available=await owner.query<Row>("SELECT id FROM imbalance.provider_connections WHERE creator_id=$1 AND name='M07 Workspace Fixture Provider' AND provider='openrouter' AND model='fixture/model' AND endpoint='fixture/region' AND revision=1 AND state='ready' AND validated_at<=clock_timestamp() AND validated_at>clock_timestamp()-interval '15 minutes'",[creator]);
+  if(available.rows.length>1)throw new Error('Ambiguous verified M07 fixture provider');
+  const cred=available.rows[0]?C.Id.parse(available.rows[0].id):randomUUID();
+  if(available.rows.length===0){
+   await exec('creator','SELECT imbalance.m02_create_provider($1,$2,$3,$4,$5,$6,$7,$8,$9) v',[cred,'M07 Workspace Fixture Provider','fixture/model','fixture/region','test-key','A'.repeat(16),'B'.repeat(43),'C'.repeat(22),'d'.repeat(64)]);
+   const probe=randomUUID();
+   expect(await exec('creator','SELECT imbalance.m02_begin_probe($1,1,$2) v',[cred,probe])).toBe(true);
+   await exec('creator',"SELECT imbalance.m02_finish_probe($1,1,$2,'ready',NULL,$3::jsonb) v",[cred,probe,JSON.stringify({generationRef:'gen-test-evidence',promptTokens:10,completionTokens:2,totalTokens:12,costUsd:0})]);
+  }
+  const probes=(await owner.query<Row>("SELECT count(*)::integer AS n FROM imbalance.provider_probes WHERE creator_id=$1 AND started_at>=clock_timestamp()-interval '1 day'",[creator])).rows[0]?.n;
+  expect(typeof probes).toBe('number');expect(Number(probes)).toBeLessThanOrEqual(5);
   const version=C.Id.parse(await exec('creator','SELECT imbalance.create_agent_version($1,$2,$3::jsonb,$4) v',[agent,cred,JSON.stringify(config),randomUUID()]));
   const fingerprint=z.string().regex(/^[a-f0-9]{64}$/).parse((await owner.query<Row>('SELECT fingerprint FROM imbalance.agent_versions WHERE id=$1',[version])).rows[0]?.fingerprint);
   await exec('creator','SELECT imbalance.publish_agent_version($1,$2,$3) v',[agent,version,fingerprint]);
