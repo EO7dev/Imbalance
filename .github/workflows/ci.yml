@@ -6,7 +6,9 @@ permissions:
   contents: read
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    # Pin the OS family: Ubuntu 26.04 (ubuntu-latest) ships PostgreSQL 18.
+    # The M08 physical restore gate requires PostgreSQL 16 native tools.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     # Development acceptance only: no live sandbox or credentialed provider.
     # E2B lifecycle tests inject deterministic fixtures; do not start a real
@@ -146,11 +148,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -x /usr/lib/postgresql/16/bin/initdb ]; then
-            sudo apt-get update
-            sudo apt-get install -y postgresql-16
-          fi
-          PG_BIN=/usr/lib/postgresql/16/bin npm run test:backup:m08
+          export PG_BIN=/usr/lib/postgresql/16/bin
+          for tool in initdb pg_ctl postgres; do
+            test -x "$PG_BIN/$tool"
+            "$PG_BIN/$tool" --version | grep -E "PostgreSQL\) 16\."
+          done
+          npm run test:backup:m08
       - name: Remove disposable database
         if: always()
         run: |
