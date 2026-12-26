@@ -131,21 +131,26 @@ Acceptance:
 
 ### Phase 2 — Make the employee useful (M04–M05)
 
-#### M04 — Research and business intelligence vertical slices
+#### M04 — Managed tools and capability gateway
 
-Dependencies: M03.
+Dependencies: M01–M03. The owner deferred live sandbox verification on December 26; this permits isolated development but does not waive the release gate.
 
 Build:
-- Curated web search (licensed provider; freshness, rate limits, source URL and date); GitHub read-only connector (selected repos, commits, PRs, issues, checks); Gmail and Calendar OAuth with minimal scopes; internal leads, research and task tools.
-- Lead pipeline: discover, normalize/deduplicate, evidence extraction, deterministic configurable ranking, separate confidence, enrichment only if authorized, next action.
-- Business intelligence: research findings, competitor observations, product hypotheses, follow-up drafts and meeting proposals. Repository snapshots bind observations to commit/run/time. Use incremental polling initially, webhooks only where reliable.
-- Provider/API limits, pagination, backoff, source caching within allowed terms and explicit stale/partial indicators. Optional Apollo enrichment deferred unless budget and credentials available.
+- M04a versioned operation registry under existing M02 capability ceilings and M03 authority path; no platform-owned profession strategy.
+- M04b employer-owned selected-resource connections, encrypted credentials, exact OAuth state/PKCE/identity/scopes, refresh CAS and revocation.
+- M04c bounded public research search and safe webpage retrieval with source/time attribution and explicitly untrusted output.
+- M04d read-only GitHub selected repo, exact immutable source, issues/PRs, CI run/head/attempt/job evidence and bounded redacted logs. No repository mutation.
+- M04e Gmail list/read, local draft, explicit argument-bound approved send and Calendar list/read/approved create.
+- M04f additive discovery and typed SDK invocations through the existing fenced tool.request gateway.
+- M04g intent, reservation, committed dispatch claim, receipt and unknown outcome holds. No blind replay.
+- M04h employer-owned connection, grant, approval and activity/revocation UI.
+- M04i adversarial tests, real PostgreSQL, authenticated browser and separately authorized live provider/sandbox acceptance.
 
 Acceptance:
-- Seed fixtures and live smoke tests return source-backed prospects, no invented contacts, unknown scoring inputs marked unknown, duplicates merged safely. Ranking repeatable with same inputs/weights; tenant weights separate.
-- Report actual CI state for selected SHA, distinguish PR narrative from check result, handle missing checks and stale snapshots. Read-only grant cannot mutate GitHub.
-- OAuth state/PKCE as applicable, account binding, disconnect, refresh expiry and reauth handled; approved exact email/calendar payload is single-use and reconciled. No unsolicited bulk sends.
-- Injection in webpages, mail and issue text cannot grant authority or expose secrets; rate-limit, network timeout and partial data produce actionable status. External APIs unavailable do not produce fake reports.
+- Verify effective permission intersection, exact grant/approval/fence/pin/resource, current revocation, OAuth replay and tenant isolation.
+- Evidence distinguishes partial/unknown data, observed CI status from test coverage, provider acceptance from delivery. Strict bounded costs and external requests. Denied operations never dispatch.
+- No lead-ranking, lead enrichment, business intelligence strategy, autonomous reasoning harness, unrestricted MCP or M05 machinery in this module. Creator-supplied agents implement their own professional strategy using granted tools.
+- Fixture-based adapter checks do not establish live support. Production provider activation stays blocked until trusted setup, cost/egress and sandbox isolation have been independently demonstrated.
 
 #### M05 — Memory, experience and bounded context
 
