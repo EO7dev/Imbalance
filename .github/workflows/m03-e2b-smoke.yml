@@ -1,0 +1,104 @@
+name: M03 one-shot E2B diagnostic
+on:
+  push:
+    branches: ['m03/e2b-live-smoke']
+    paths: ['.github/workflows/m03-e2b-smoke.yml']
+permissions:
+  contents: read
+concurrency:
+  group: m03-e2b-smoke
+  cancel-in-progress: false
+jobs:
+  smoke:
+    if: github.repository == 'EO7dev/Imbalance' && github.ref == 'refs/heads/m03/e2b-live-smoke' && github.run_attempt == 1
+    environment: m03-e2b-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify exact checkout and install locked dependencies without scripts
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          npm ci --ignore-scripts
+          test "$(node -p "require('./node_modules/e2b/package.json').version")" = 2.68.0
+      - name: Run one short synthetic provider diagnostic
+        working-directory: backend
+        env:
+          M03_E2B_SMOKE_KEY: ${{ secrets.M03_E2B_SMOKE_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { randomUUID } from 'node:crypto';
+          import { E2B, SandboxNotFoundError } from 'e2b';
+          const key = process.env.M03_E2B_SMOKE_KEY;
+          if (!key || key.length < 16) { console.error('BLOCKED: missing temporary key'); process.exit(1); }
+          delete process.env.M03_E2B_SMOKE_KEY;
+          const client = new E2B({apiKey:key, domain:'e2b.app',debug:false,retries:0,requestTimeoutMs:8000});
+          const metadata = {imbalanceSmoke:randomUUID(),purpose:'synthetic-m03-one-shot'};
+          const opts = {requestTimeoutMs:8000, retries:0};
+          const one = {timeoutMs:60000,cpuCount:1,memoryMB:512,metadata,idempotencyKey:metadata.imbalanceSmoke,envs:{},allowInternetAccess:false,network:{allowOut:[],denyOut:['0.0.0.0/0','::/0'],dnsServers:[],allowPublicTraffic:false,exposeLocalhostPorts:false},lifecycle:{onTimeout:'kill',autoResume:false},volumeMounts:{},...opts};
+          let box, attempted=false, ok=false, clean=false, stage='preflight';
+          const matches = i => i.metadata?.imbalanceSmoke===metadata.imbalanceSmoke && i.metadata?.purpose===metadata.purpose;
+          const emptyArray = x => Array.isArray(x) && x.length === 0;
+          async function remove(id) {
+            try { const i=await client.Sandbox.getInfo(id,opts); if(!matches(i)) return false; }
+            catch (e) { if(e instanceof SandboxNotFoundError) return true; return false; }
+            try { await client.Sandbox.kill(id,opts); } catch(e) { if(e instanceof SandboxNotFoundError) {} else console.log('cleanup request uncertain'); }
+            try { await client.Sandbox.getInfo(id,opts); return false; } catch(e) { return e instanceof SandboxNotFoundError; }
+          }
+          try {
+            const template=await client.Template.getInfo('base',opts);
+            console.log('Preflight public-base lookup:', JSON.stringify({public:template.public===true,defaultTemplate:template.isDefault===true,buildReady:template.buildStatus==='ready'}));
+            if(template.public!==true||template.isDefault!==true||template.buildStatus!=='ready'||typeof template.templateId!=='string') throw new Error('template-blocked');
+            stage='create'; attempted=true;
+            box=await client.Sandbox.create(template.templateId,one);
+            stage='readback';
+            const i=await client.Sandbox.getInfo(box.sandboxId,opts), n=i.network;
+            const checks={
+              identity:matches(i)&&i.sandboxId===box.sandboxId&&i.templateId===template.templateId&&i.state==='running',
+              cpu:i.cpuCount===1,memory:i.memoryMB===512,ttl:i.endAt.getTime()>Date.now()&&i.endAt.getTime()-i.startedAt.getTime()<=60000,
+              ipv4:i.allowInternetAccess===false&&n?.denyOut?.includes('0.0.0.0/0')===true,
+              ipv6:n?.denyOut?.includes('::/0')===true,
+              noAllow:emptyArray(n?.allowOut),noDns:emptyArray(n?.dnsServers),
+              ingress:n?.allowPublicTraffic===false&&n?.exposeLocalhostPorts===false,
+              noProxy:Object.keys(n?.rules??{}).length===0&&n?.egressProxy===undefined&&(n?.httpsPorts??[]).length===0,
+              kill:i.lifecycle?.onTimeout==='kill'&&i.lifecycle?.autoResume===false,
+              noVolumes:emptyArray(i.volumeMounts)
+            };
+            console.log('Strict provider readback:',JSON.stringify(checks));
+            stage='metrics';
+            const metrics=await client.Sandbox.getMetrics(box.sandboxId,opts);
+            const disk=metrics.length>0&&metrics.length<=1024&&metrics.every(m=>Number.isSafeInteger(m.diskTotal)&&m.diskTotal>0);
+            console.log('Disk metric available:',disk);
+            if(!Object.values(checks).every(Boolean)||!disk) throw new Error('policy-blocked');
+            stage='trusted-synthetic-command';
+            const r=await box.commands.run('/usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin node --version',{timeoutMs:5000,requestTimeoutMs:8000,envs:{}});
+            const node24=r.exitCode===0&&/^v24\.\d+\.\d+\s*$/.test(r.stdout);
+            console.log('Node 24 present:',node24);
+            ok=node24;
+          } catch(e) {
+            const name=e?.name;
+            console.log('BLOCKED at '+stage+'; category '+(['AuthenticationError','RateLimitError','InvalidArgumentError','TemplateNotFoundError','SandboxError','TimeoutError','SandboxUnreachableError','ServiceBusyError'].includes(name)?name:'unclassified'));
+          } finally {
+            if(box) clean=await remove(box.sandboxId);
+            else if(attempted) {
+              try {
+                const p=client.Sandbox.list({query:{metadata,state:['running','paused']},limit:8,...opts});
+                const rows=[];let pages=0;
+                while(p.hasNext){if(++pages>2)throw new Error();rows.push(...await p.nextItems(opts));if(rows.length>8)throw new Error();}
+                if(rows.length===1&&matches(rows[0])) clean=await remove(rows[0].sandboxId);
+                console.log('Ambiguous create: exact matching live sandboxes:',rows.filter(matches).length,'; no blind retry');
+              } catch {console.log('Ambiguous create: reconciliation unavailable');}
+            } else clean=true;
+            console.log('Cleanup independently confirmed:',clean);
+          }
+          console.log('Public base smoke is diagnostic only; no production attestation was generated.');
+          if(!ok||!clean)process.exitCode=1;
+          NODE
