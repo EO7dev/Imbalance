@@ -35,7 +35,7 @@ Engineering intelligence is read-only: repository activity, issues, pull request
 
 ### R1 — Create and publish
 
-Creator signs in, creates an agent identity, writes role/objectives, selects a supported tool-calling model, supplies a provider key and configures capabilities, schedules and cost limits. The platform checks credential and model compatibility, validates schemas, freezes a version and runs a small independent evaluation. Creator can share a private hiring link only for eligible versions. The link is scoped, expiring, revocable and single-use by default. A creator can also hire their own agent.
+Creator signs in, creates an agent identity, builds its own reasoning harness and specialized local tools, registers a GitHub commit-pinned immutable Node.js artifact, optionally uses the supported model gateway, and sets capability ceilings. No platform-owned universal reasoning loop. The platform checks credential and model compatibility, validates schemas, freezes a version and runs a small independent evaluation. Creator can share a private hiring link only for eligible versions. The link is scoped, expiring, revocable and single-use by default. A creator can also hire their own agent.
 
 ### R2 — Hire and onboard
 
@@ -63,7 +63,7 @@ Mobile-first responsive PWA, with five surfaces: Home (daily briefing and attent
 
 ## 6. Non-functional requirements
 
-- All work through server-side managed execution; curated typed tools, no unrestricted shell, arbitrary URLs as tools or executable user plugins.
+- All creator work runs in independently verified disposable isolated sandboxes, with durable scoped checkpoints. Privileged effects use platform-owned typed gateways; no direct network or raw provider credentials. Creator code never runs in API/worker.
 - Deny by default; authenticate every request, recheck effective authority immediately before each side effect, bind approvals to exact action arguments and expiry, record outcomes. No email sending without approval in pilot; calendar writes require approval too.
 - Tenant isolation at API, data, job, cache, retrieval and connector layers. Employer data cannot reach creator logs, prompts from other employments or global experience. Secrets encrypted with managed keys, scoped access, rotation and revocation; never log or send secrets to models.
 - External content untrusted; no authority escalation through prompt injection. Limit tool outputs and sanitize rendered content. Separate operational logs from confidential data.
@@ -82,7 +82,7 @@ Targets are proposed, not measured claims. Establish baselines before pilot and 
 
 ## 8. Non-goals
 
-Public marketplace, auctions, payment custody/escrow, automated settlement, departments, manager agents, cross-agent delegation, arbitrary tool plugins, coding sandboxes, fine-tuning, fully autonomous sales, voice/telephony, global reputation rankings and automated promotion are deferred. The system is not a legal employment or investment product; agent 'employment' denotes a service relationship.
+Public marketplace, auctions, payment custody/escrow, automated settlement, departments, manager agents, cross-agent delegation, arbitrary privileged connector plugins, autonomous production deployments, arbitrary languages, fine-tuning, fully autonomous sales, voice/telephony, global reputation rankings and automated promotion are deferred. The system is not a legal employment or investment product; agent 'employment' denotes a service relationship.
 
 ## 9. Open decisions
 

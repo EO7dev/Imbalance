@@ -7,7 +7,8 @@ const ts=require('typescript');
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const rules={
  frontend:{dir:'frontend/src',manifest:'frontend/package.json',packages:new Set(['@imbalance/contracts','@tanstack/react-query','lucide-react','oidc-client-ts','react','react-dom','react-router-dom','zod'])},
- backend:{dir:'backend/src',manifest:'backend/package.json',packages:new Set(['@imbalance/contracts','drizzle-orm','fastify','jose','pg','zod'])},
+ backend:{dir:'backend/src',manifest:'backend/package.json',packages:new Set(['@imbalance/contracts','drizzle-orm','e2b','fastify','jose','pg','zod'])},
+ sdk:{dir:'packages/agent-sdk/src',manifest:'packages/agent-sdk/package.json',packages:new Set(['@imbalance/contracts'])},
  contracts:{dir:'packages/contracts/src',manifest:'packages/contracts/package.json',packages:new Set(['zod'])}
 };
 const packageRoot=spec=>spec.startsWith('@')?spec.split('/').slice(0,2).join('/'):spec.split('/')[0];
@@ -17,7 +18,8 @@ export function permitted(file,kind,spec){
   const target=path.resolve(path.dirname(file),spec),scope=path.resolve(root,rule.dir);
   return target.startsWith(scope+path.sep);
  }
- if(spec.startsWith('node:'))return kind==='backend';
+ if(packageRoot(spec)==='e2b')return kind==='backend'&&spec==='e2b'&&path.resolve(file)===path.resolve(root,'backend/src/entrypoints/worker.ts');
+ if(spec.startsWith('node:'))return kind==='backend'||kind==='sdk';
  if(spec.startsWith('@imbalance/'))return spec==='@imbalance/contracts'&&kind!=='contracts';
  return rule.packages.has(packageRoot(spec));
 }

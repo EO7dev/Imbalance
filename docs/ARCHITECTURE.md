@@ -1,6 +1,6 @@
 # Imbalance — frontend and backend architecture
 
-Version 0.1 | Proposed | 25 December 2026
+Version 0.2 | M03 owner-approved correction | 26 December 2026
 
 Read with [PRD](PRD.md), [MVP build plan](MVP-BUILD-PLAN.md) and [future expansion](FUTURE-EXPANSION.md). This document specifies boundaries and deployment topology, not implemented software. It supersedes the earlier suggested `apps/` directory layout only; the M01–M08 module scope and release gates remain unchanged.
 
@@ -132,7 +132,7 @@ Each module can use a small `domain/`, `application/`, `ports/` and `adapters/` 
 | Identity / organizations | Authenticated actors, membership, tenant scope; no inferred privileges |
 | Registry / employment | Agent ownership, immutable versions, publish, hires, deployment revisions, lifecycle |
 | Authority | Effective grants, approval digests, revocation epochs, live checks, emergency stops |
-| Tasks / runtime | Durable task/run states, checkpoints, bounded reasoning, leases and recovery |
+| Tasks / runtime | Durable task/run states, creator-owned sandbox code, checkpoints, leases and recovery |
 | Providers | Creator-owned key references, fixed provider adapters, usage capture, capability tests |
 | Connectors | Typed tools, authorized employer accounts, minimal scopes, rate limits, reconciliation |
 | Knowledge | Organization facts, decisions, commitments and employment-local memory |
@@ -155,8 +155,8 @@ flowchart TD
   UseCases --> Outbox[Transactional outbox]
   Outbox --> Queue[pg-boss durable queue]
   Queue --> Worker[Backend worker process]
-  Worker --> Runtime[Bounded agent runtime]
-  Runtime --> Context[Scoped memory and experience router]
+  Worker --> Runtime[Isolated creator-owned Node.js agent]
+  Runtime --> Context[Employment-scoped checkpoint storage]
   Runtime --> Gate[Authority and usage gateway]
   Gate --> Models[Provider gateway]
   Gate --> Tools[Connector gateway]
@@ -167,13 +167,13 @@ flowchart TD
   DB --> API
 ```
 
-API handles short-lived requests, membership checks, chat persistence, approval and configuration, authenticated event delivery. Model reasoning and scheduled research happen in the worker, not inside HTTP request handlers. Queue payloads contain references and IDs, not unrestricted actor credentials. The worker reloads current authorization and active release/deployment. Events and task state are durable; SSE is only transport. Transactional outbox plus reconciliation bridges DB changes and asynchronous job delivery without assuming atomic writes across external services.
+API handles short-lived requests, membership checks, chat persistence, approval and configuration, authenticated event delivery. The creator-owned reasoning harness runs in a disposable sandbox, not in HTTP handlers or the trusted worker. The worker orchestrates, validates protocol frames, delegates through the authority gateway and retains receipts. Queue payloads contain references and IDs, not unrestricted actor credentials. The worker reloads current authorization and active release/deployment. Events and task state are durable; SSE is only transport. Transactional outbox plus reconciliation bridges DB changes and asynchronous job delivery without assuming atomic writes across external services.
 
 ### 4.2 Task lifecycle
 
 1. User assignment or scheduled trigger produces a validated task and outbox event in one DB transaction.
 2. Worker claims task with attempt lease/fencing token, records pinned release/config and reserves bounded usage.
-3. Retrieve relevant employer knowledge and validated professional lessons under fixed context budget; record references. Use only allowed tools and live permissions.
+3. Load the exact independently verified artifact and employment-scoped checkpoint. Host-mediated SDK events and capability requests are strictly validated and bound to run/lease. No autonomous platform reasoning loop. Use only allowed tools and live permissions.
 4. Approval-required actions park the task durably; they do not occupy a worker indefinitely. Resume only with unexpired approval bound to exact canonical input and current grants.
 5. Verify result independently, record receipts and usage, and commit a terminal or retry/reconciliation status with events. Unknown external outcomes remain unknown; never blindly resend.
 6. Employer reviews deliverable. Candidate learning is separated from approved professional release; reputation updates reference actual outcomes. No unverified completion credits.

@@ -28,3 +28,16 @@
 
 .m02-management>summary{min-height:44px;cursor:pointer;font-weight:650;color:#cbcfff;padding:10px 0;overflow-wrap:anywhere}
 .m02-config-content{min-width:0;padding-top:8px}
+
+/* M03 controls are lazy and scoped to the selected agent/employment. */
+.m03-section{border-top:1px solid #34343d;padding-top:14px;margin-top:16px;min-width:0;width:100%}
+.m03-section>*{min-width:0;max-width:100%}
+.m03-section h3,.m03-section h4{font-size:1rem;font-weight:650;margin:14px 0 8px}
+.m03-section button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.m03-section form{margin:14px 0;min-width:0}
+.m03-section pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem;max-width:100%;margin:8px 0;color:inherit}
+.m03-section select,.m03-section textarea,.m03-section input[type=datetime-local]{width:100%;min-width:0;max-width:100%;border:1px solid #51515d;background:#111114;color:#fff;padding:11px 12px;border-radius:8px;font:inherit}
+.m03-section select:focus-visible,.m03-section textarea:focus-visible{outline:2px solid #b5b9ff;outline-offset:3px}
+.m03-section fieldset{min-inline-size:0;border:1px solid #41414c;border-radius:8px;padding:12px;margin:12px 0}
+.m03-section legend{font-size:.9rem;font-weight:600;padding:0 6px}
+.m03-section .m02-check{min-height:44px}

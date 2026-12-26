@@ -7,7 +7,7 @@ const secretPatterns=[
  {name:'API credential',pattern:/\b(?:sk-(?:proj-)?[A-Za-z0-9_-]{30,}|AKIA[A-Z0-9]{16}|xox[baprs]-[A-Za-z0-9-]{20,})\b/},
  {name:'JWT',pattern:/\beyJ[A-Za-z0-9_-]{12,}\.eyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{20,}\b/}
 ];
-const safeTestPasswords=new Set(['replace-me','test-app-only','test-owner-only','test-bootstrap-only']);
+const safeTestPasswords=new Set(['replace-me','test-app-only','test-owner-only','test-bootstrap-only','test-worker-only']);
 let findings=0;
 async function walk(dir){
  for(const entry of await readdir(dir,{withFileTypes:true})){

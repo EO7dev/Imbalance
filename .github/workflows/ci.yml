@@ -1,4 +1,4 @@
-name: M01 and M02 acceptance
+name: M01 M02 and M03 acceptance
 on:
   push:
   pull_request:
@@ -23,6 +23,7 @@ jobs:
     env:
       MIGRATION_DATABASE_URL: postgresql://imbalance_migrator:test-owner-only@127.0.0.1:5432/imbalance
       TEST_MIGRATION_DATABASE_URL: postgresql://imbalance_migrator:test-owner-only@127.0.0.1:5432/imbalance
+      TEST_WORKER_DATABASE_URL: postgresql://imbalance_worker:test-worker-only@127.0.0.1:5432/imbalance
       TEST_DATABASE_URL: postgresql://imbalance_app:test-app-only@127.0.0.1:5432/imbalance
       TEST_UPGRADE_DATABASE_URL: postgresql://imbalance_migrator:test-owner-only@127.0.0.1:5432/imbalance_upgrade
       TEST_UPGRADE_APP_DATABASE_URL: postgresql://imbalance_app:test-app-only@127.0.0.1:5432/imbalance_upgrade
@@ -59,6 +60,7 @@ jobs:
         run: |
           psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE imbalance_migrator LOGIN PASSWORD 'test-owner-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;"
           psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE imbalance_app LOGIN PASSWORD 'test-app-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;"
+          psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE imbalance_worker LOGIN PASSWORD 'test-worker-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;"
           psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "ALTER DATABASE imbalance OWNER TO imbalance_migrator;"
           psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE imbalance_upgrade OWNER imbalance_migrator;"
       - run: npm run db:migrate
@@ -68,3 +70,4 @@ jobs:
       - run: npm run test:e2e
       - run: npm run test:e2e:authenticated
       - run: npm run test:e2e:m02
+      - run: npm run test:e2e:m03
