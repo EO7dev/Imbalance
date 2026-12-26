@@ -122,3 +122,56 @@ test('SDK approval request binds exact write inputs and cannot be interpreted as
  assert.equal(approved.sent.length,1);
  assert.equal(approved.sent[0].error,'INVALID_INPUT');
 });
+
+const experienceQuery={query:'verify source',tags:['source'],context:'research',byteBudget:1024,limit:2};
+const lessonProposal={content:{topic:'research',applicability:['source'],procedure:['Verify independent evidence'],exceptions:[],confidence:80,expiresAt:null},evidenceOrdinal:1,supersedes:null};
+const experienceItem={id,scope:'employment',text:'Verify independent evidence',tags:['source'],confidence:80,kind:'procedure',expiresAt:null,digest:'e'.repeat(64)};
+function experienceResult(items,snapshotId=null){
+ const result={snapshotId,items,bytesUsed:0,truncated:false};
+ while(result.bytesUsed!==Buffer.byteLength(JSON.stringify(result),'utf8'))result.bytesUsed=Buffer.byteLength(JSON.stringify(result),'utf8');
+ return result;
+}
+test('SDK M05 rejects injected scope and invalid proposal input without dispatch',async()=>{
+ for(const op of [c=>c.retrieveExperience({...experienceQuery,organizationId:id}),c=>c.proposeLesson({...lessonProposal,sourceRunId:id})]){
+  const f=fixture([input]);
+  assert.equal(await runAgent({assignment:async c=>await op(c)},f.transport),'failed');
+  assert.deepEqual(f.sent,[{v:1,type:'terminal',status:'failed',error:'INVALID_INPUT'}]);
+ }
+});
+test('SDK M05 rejects invalid returned context and a substituted approved proposal even if caught',async()=>{
+ const adversarial=[
+  {...experienceResult([experienceItem]),bytesUsed:0},
+  experienceResult([experienceItem,experienceItem]),
+  experienceResult([{...experienceItem,scope:'professional'}]),
+  experienceResult([{...experienceItem,scope:'professional',confidence:null}],id),
+  experienceResult([{...experienceItem,scope:'professional',confidence:null,text:'verify-source',tags:['software']}],id),
+  experienceResult([{...experienceItem,tags:['software']}]),
+  experienceResult([{...experienceItem,text:'x'.repeat(2000)}]),
+  experienceResult([{...experienceItem,sourceRunId:id}])
+ ];
+ for(const result of adversarial){
+  const f=fixture([input,ok(1,result)]);
+  assert.equal(await runAgent({assignment:async c=>{await assert.rejects(c.retrieveExperience(experienceQuery),{code:'PROTOCOL_ERROR'})}},f.transport),'failed');
+  assert.equal(f.sent.at(-1).error,'PROTOCOL_ERROR');
+ }
+ const f=fixture([input,ok(1,{id,state:'validated'})]);
+ assert.equal(await runAgent({assignment:async c=>{await assert.rejects(c.proposeLesson(lessonProposal),{code:'PROTOCOL_ERROR'})}},f.transport),'failed');
+ assert.equal(f.sent.at(-1).error,'PROTOCOL_ERROR');
+});
+test('SDK M05 unknown proposal outcome cannot become completed by catching the error',async()=>{
+ const f=fixture([input,fail(1,'UNKNOWN_OUTCOME')]);
+ assert.equal(await runAgent({assignment:async c=>{await assert.rejects(c.proposeLesson(lessonProposal),{code:'UNKNOWN_OUTCOME'})}},f.transport),'failed');
+ assert.equal(f.sent.at(-1).error,'UNKNOWN_OUTCOME');
+});
+test('SDK M05 additive retrieval and proposal do not change checkpoint API or send tenant scope',async()=>{
+ const result=experienceResult([experienceItem]),receipt={id,state:'quarantined'};
+ const f=fixture([input,ok(1,result),ok(2,receipt),ok(3,{revision:0,value:null})]);
+ assert.equal(await runAgent({assignment:async c=>{
+  assert.deepEqual(await c.retrieveExperience(experienceQuery),result);
+  assert.deepEqual(await c.proposeLesson(lessonProposal),receipt);
+  assert.deepEqual(await c.getCheckpoint(c.checkpointFormat),{revision:0,value:null});
+ }},f.transport),'completed');
+ assert.deepEqual(f.sent[0],{v:1,type:'request',requestId:1,op:'experience.retrieve',input:experienceQuery});
+ assert.deepEqual(f.sent[1],{v:1,type:'request',requestId:2,op:'experience.propose',input:lessonProposal});
+ assert.equal(f.sent[2].op,'checkpoint.get');
+});

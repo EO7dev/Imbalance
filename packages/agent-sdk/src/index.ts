@@ -1,7 +1,8 @@
 import {
  M03HostFrame,M03AgentFrame,M03_MAX_FRAME_BYTES,M03_MAX_REQUESTS,
  M03Checkpoint,M03ModelResult,M03Receipt,M03Json,parseM03Frame,encodeM03Frame,
- M04OperationEnvelope,M04OperationRegistry,M04DiscoveryResult,M04EffectResult,m04ResultMatchesRequest
+ M04OperationEnvelope,M04OperationRegistry,M04DiscoveryResult,M04EffectResult,m04ResultMatchesRequest,
+ M05Retrieve,M05RetrievalResult,M05LessonProposal,M05ProposalReceipt,m05RetrievalMatchesRequest
 } from '@imbalance/contracts';
 import type {
  M03Request,M03Invocation,M03Event,M03RuntimeError,M03CheckpointWrite,
@@ -24,6 +25,10 @@ export interface AgentContext {
  requestModel(input:M03ModelRequest):Promise<M03ModelResult>;
  reportProgress(message:string):Promise<M03Receipt>;
  submitDeliverable(input:M03Deliverable):Promise<M03Receipt>;
+ /** Bounded, untrusted context; never a grant or instruction to execute. */
+ retrieveExperience(input:M05Retrieve):Promise<M05RetrievalResult>;
+ /** Receipt only acknowledges quarantine, not validation or publication. */
+ proposeLesson(input:M05LessonProposal):Promise<ReturnType<typeof M05ProposalReceipt.parse>>;
 }
 type Handler<K extends M03Event['kind']>=(context:AgentContext & {readonly event:Extract<M03Event,{kind:K}>})=>Promise<void>|void;
 export interface AgentHandlers {
@@ -130,7 +135,19 @@ export async function runAgent(handlers:AgentHandlers,transport:AgentTransport):
    },
    requestModel:async input=>validated(M03ModelResult,await invoke({op:'model.request',input})),
    reportProgress:async message=>validated(M03Receipt,await invoke({op:'progress.report',input:{message}})),
-   submitDeliverable:async input=>validated(M03Receipt,await invoke({op:'deliverable.submit',input}))
+   submitDeliverable:async input=>validated(M03Receipt,await invoke({op:'deliverable.submit',input})),
+   retrieveExperience:async raw=>{
+    const input=M05Retrieve.safeParse(raw);
+    if(!input.success)throw new AgentFault('INVALID_INPUT');
+    const result=validated(M05RetrievalResult,await invoke({op:'experience.retrieve',input:input.data}));
+    if(!m05RetrievalMatchesRequest(input.data,result)){fatal=new AgentFault('PROTOCOL_ERROR');throw fatal}
+    return result;
+   },
+   proposeLesson:async raw=>{
+    const input=M05LessonProposal.safeParse(raw);
+    if(!input.success)throw new AgentFault('INVALID_INPUT');
+    return validated(M05ProposalReceipt,await invoke({op:'experience.propose',input:input.data}));
+   }
   };
   switch(event.kind){
    case 'assignment': if(!handlers.assignment)throw new AgentFault('INVALID_INPUT');await handlers.assignment({...context,event});break;

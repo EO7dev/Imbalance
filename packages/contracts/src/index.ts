@@ -38,3 +38,5 @@ export * from './m03-runtime.js';
 export * from './m03-deployment.js';
 
 export * from './m04.js';
+
+export * from './m05.js';

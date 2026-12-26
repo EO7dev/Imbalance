@@ -159,8 +159,8 @@ Dependencies: M03–M04.
 Build:
 - Structured organization facts, decisions, contacts, task history and employment-local memory with provenance, freshness and supersession.
 - Retrieval: scope filter first, lexical/structured matching, optional embeddings, applicability filtering, deduplication and strict token budget with output headroom. Retrieve additional evidence on demand; avoid dumping transcripts.
-- Candidate lesson extraction after completed/failed tasks, clustering, confidence, conflicting evidence, validation state, versioning and rollback.
-- Separate professional vault from employment memory; portability requires explicit employer permission, rights/confidentiality review and independent validation. Only generalized, reviewed material can be exported into a professional release.
+- Creator-owned harnesses propose lessons with exact run/evidence references; platform quarantine, conservative overlap detection, human review, versioning and rollback.
+- Separate professional registry from employment records; portability requires exact employer consent, rights/confidentiality review and distinct creator review after employer validation. The initial finite-vocabulary transfer profile excludes arbitrary strings and raw evidence; immutable snapshots require explicit employer adoption. Revocation overrides historical pins. Live sandbox/model and external tokenizer proof remain gated.
 
 Acceptance:
 - Recall an approved instruction and unresolved commitment after context reset/restart; newer approved decision supersedes old. Untrusted claims remain claims.
