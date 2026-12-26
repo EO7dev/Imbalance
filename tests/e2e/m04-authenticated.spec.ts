@@ -97,12 +97,16 @@ function disposableUrl(variable:string,role:string){
 // no production path can mark a fixture connection verified.
 async function fixture(){
  const issuer='https://127.0.0.1:3443';
+ // The creator is a DB-only fixture, never a browser login. Use a distinct
+ // identity per case so real M02 per-creator daily probe quotas remain intact
+ // when the entire M01–M04 browser suite shares one database.
+ const syntheticCreator='m04-test-'+randomUUID();
  const app=new pg.Pool({connectionTimeoutMillis:5000,connectionString:disposableUrl('TEST_DATABASE_URL','imbalance_app')});
  const worker=new pg.Pool({connectionTimeoutMillis:5000,connectionString:disposableUrl('TEST_WORKER_DATABASE_URL','imbalance_worker')});
  const owner=new pg.Pool({connectionTimeoutMillis:5000,connectionString:disposableUrl('TEST_MIGRATION_DATABASE_URL','imbalance_migrator')});
  const exec=async(actor:'creator'|'friend',statement:string,args:unknown[]=[])=>{
   const db=await app.connect();
-  try{await db.query('BEGIN');await db.query("SELECT set_config('imbalance.issuer',$1,true),set_config('imbalance.subject',$2,true)",[issuer,'fixture-'+actor]);await db.query('SELECT imbalance.register_actor()');const result=await db.query<Row>(statement,args);await db.query('COMMIT');return result.rows[0]?.v}
+  try{await db.query('BEGIN');await db.query("SELECT set_config('imbalance.issuer',$1,true),set_config('imbalance.subject',$2,true)",[issuer,actor==='creator'?syntheticCreator:'fixture-friend']);await db.query('SELECT imbalance.register_actor()');const result=await db.query<Row>(statement,args);await db.query('COMMIT');return result.rows[0]?.v}
   catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
  };
  const close=()=>Promise.all([app.end(),worker.end(),owner.end()]);
