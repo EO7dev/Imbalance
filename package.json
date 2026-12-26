@@ -31,7 +31,9 @@
     "test:e2e:m02": "playwright test --config playwright.m02.config.ts",
     "test:e2e:m03": "playwright test --config playwright.m03.config.ts",
     "start:worker": "npm run start:worker -w @imbalance/backend",
-    "test:e2e:m04": "playwright test --config playwright.m04.config.ts"
+    "test:e2e:m04": "playwright test --config playwright.m04.config.ts",
+    "test:e2e:m05": "playwright test --config playwright.m05.config.ts",
+    "test:benchmark:m05": "node --import tsx scripts/m05-benchmark.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

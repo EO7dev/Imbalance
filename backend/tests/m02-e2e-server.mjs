@@ -21,5 +21,12 @@ const gateway=createOpenRouterGateway(JSON.stringify([{model,endpoint,providerRe
 const vault=createCredentialVault(JSON.stringify({test1:randomBytes(32).toString('base64url')}),'test1');
 const db=createDatabase(address.toString());await db.check();
 const verify=createVerifier({issuer:process.env.OIDC_ISSUER,jwksUrl:process.env.OIDC_JWKS_URL,audience:process.env.OIDC_AUDIENCE,tokenType:'at+jwt'});
-const app=buildServer(db,verify,{vault,gateway});await app.listen({host:'127.0.0.1',port:3001});
+const app=buildServer(db,verify,{vault,gateway});
+// Safe fixture-only diagnostics distinguish rate-limiting from provider
+// unavailability; no request bodies, identifiers, headers or tokens logged.
+app.addHook('onResponse',async (request,reply)=>{
+ if(reply.getHeader('retry-after')!==undefined) console.log(JSON.stringify({fixture:'rate-limit',method:request.method,route:request.routeOptions.url,status:reply.statusCode}));
+ else if(request.routeOptions.url?.endsWith('/experience-adoption')&&request.method==='POST') console.log(JSON.stringify({fixture:'experience-adoption',status:reply.statusCode}));
+});
+await app.listen({host:'127.0.0.1',port:3001});
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>void app.close().catch(()=>{process.exitCode=1}));

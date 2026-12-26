@@ -1,4 +1,4 @@
-name: M01–M04 acceptance
+name: M01–M05 acceptance
 on:
   push:
   pull_request:
@@ -8,6 +8,14 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Development acceptance only: no live sandbox or credentialed provider.
+    # E2B lifecycle tests inject deterministic fixtures; do not start a real
+    # worker or provision a sandbox. A real provider requires separate approval.
+    env:
+      M03_E2B_API_KEY: ''
+      M03_E2B_ATTESTATION: ''
+      M03_ATTESTATION_PUBLIC_KEY: ''
+      M03_WORKER_DATABASE_URL: ''
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,6 +30,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Assert live provider execution is disabled
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$M03_E2B_API_KEY" && test -z "$M03_E2B_ATTESTATION"
+          test -z "$M03_WORKER_DATABASE_URL"
+          # API refuses partial provider config; verify no credentialed config exists.
+          for name in M04_GOOGLE_CLIENT_ID M04_GOOGLE_CLIENT_SECRET M04_EMPLOYER_WRAP_KEYS M04_EMPLOYER_ACTIVE_KEY M04_GOOGLE_REDIRECT_URI; do
+            test -z "${!name+x}"
+          done
       - name: Require pinned dependency lockfile
         run: test -s package-lock.json
       - run: npm ci
@@ -35,6 +53,7 @@ jobs:
       - run: npm run test:secrets
       - run: npm run test:oidc-fixture
       - run: npm run test:auth
+      - run: npm run test:benchmark:m05
       - name: Start isolated PostgreSQL with per-run credentials
         shell: bash
         run: |
@@ -99,6 +118,7 @@ jobs:
       - run: npm run test:e2e:m02
       - run: npm run test:e2e:m03
       - run: npm run test:e2e:m04
+      - run: npm run test:e2e:m05
       - name: Remove disposable database
         if: always()
         run: |
