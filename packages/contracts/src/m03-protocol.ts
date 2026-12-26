@@ -75,6 +75,7 @@ export const M03Request=z.discriminatedUnion('op',[
  z.strictObject({...ReqBase,op:z.literal('checkpoint.get'),input:M03CheckpointRead}),
  z.strictObject({...ReqBase,op:z.literal('checkpoint.put'),input:M03CheckpointWrite}),
  z.strictObject({...ReqBase,op:z.literal('tool.request'),input:M03ToolRequest}),
+ z.strictObject({...ReqBase,op:z.literal('tool.discover'),input:z.strictObject({})}),
  z.strictObject({...ReqBase,op:z.literal('model.request'),input:M03ModelRequest}),
  z.strictObject({...ReqBase,op:z.literal('progress.report'),input:M03Progress}),
  z.strictObject({...ReqBase,op:z.literal('deliverable.submit'),input:M03Deliverable})

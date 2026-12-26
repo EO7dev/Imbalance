@@ -8,7 +8,7 @@ export const M03BuildRequest=z.strictObject({repositoryId:z.number().int().posit
 const Time=z.iso.datetime({offset:true});
 export const M03Build=M03BuildRequest.extend({id:Id,agentId:Id,status:z.enum(['blocked','queued','building','ready','failed','reconciliation_required']),reason:z.enum(['github_authorization_required','sandbox_verification_required','build_failed','outcome_unknown']).nullable(),artifactId:Id.nullable(),artifactDigest:Digest.nullable(),createdAt:Time});
 export const M03ArtifactSummary=z.strictObject({id:Id,artifactDigest:Digest,sourceCommit:z.string().regex(/^[0-9a-f]{40}$/),sdkRevision:z.literal(1),runtime:z.literal('node24')});
-const Grants=z.array(ToolId).max(6).refine(xs=>new Set(xs).size===xs.length);
+const Grants=z.array(ToolId).max(7).refine(xs=>new Set(xs).size===xs.length);
 export const M03ExecutionPrepare=z.strictObject({artifactId:Id,artifactDigest:Digest,versionId:Id,versionFingerprint:Digest,employmentRevision:z.number().int().positive().max(2147483646),deploymentRevision:z.number().int().positive().max(256),previousPinId:Id.nullable(),grants:Grants,budgets:M03Budget});
 export const M03ExecutionIntent=M03ExecutionPrepare.extend({id:Id,expiresAt:Time,consumedAt:Time.nullable()});
 export const M03ExecutionConfirm=z.strictObject({intentId:Id});

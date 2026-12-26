@@ -79,3 +79,46 @@ test('SDK refuses invalid UTF-8, unbounded frame and non-terminated frame',async
   assert.deepEqual(sent,[{v:1,type:'terminal',status:'failed',error:'PROTOCOL_ERROR'}]);
  }
 });
+const capability={operation:'research.fetch',version:1,grantId:id,arguments:{url:'https://example.org/'}};
+const fetchResult={receiptId:id,operation:'research.fetch',version:1,status:'completed',result:{url:'https://example.org/',contentType:'text/plain',text:'Observed content',observedAt:'2026-12-26T07:00:00Z',truncated:false,untrusted:true}};
+test('SDK discovers and invokes M04 through existing framed authority gateway only',async()=>{
+ const {sent,transport}=fixture([input,ok(1,{capabilities:[{grantId:id,operation:'research.fetch',version:1,resource:'public-web',approvalRequired:false}]}),ok(2,fetchResult)]);
+ assert.equal(await runAgent({assignment:async c=>{
+  const discovery=await c.discoverCapabilities();assert.equal(discovery.capabilities[0].grantId,id);
+  const result=await c.requestCapability(capability);assert.deepEqual(result,fetchResult);
+ }},transport),'completed');
+ assert.deepEqual(sent[0],{v:1,type:'request',requestId:1,op:'tool.discover',input:{}});
+ assert.deepEqual(sent[1],{v:1,type:'request',requestId:2,op:'tool.request',input:{tool:'research.read',arguments:capability}});
+});
+test('SDK rejects malformed managed arguments without dispatch and refuses substituted outcomes',async()=>{
+ const invalid=fixture([input]);
+ assert.equal(await runAgent({assignment:async c=>{await c.requestCapability({...capability,arguments:{...capability.arguments,organizationId:id}})}},invalid.transport),'failed');
+ assert.deepEqual(invalid.sent,[{v:1,type:'terminal',status:'failed',error:'INVALID_INPUT'}]);
+ const substitute=fixture([input,ok(1,{...fetchResult,operation:'github.repository',result:{repositoryId:'1',fullName:'owner/repo',defaultBranch:'main',private:false,observedAt:'2026-12-26T07:00:00Z',untrusted:true}})]);
+ assert.equal(await runAgent({assignment:async c=>{await assert.rejects(c.requestCapability(capability),{code:'PROTOCOL_ERROR'})}},substitute.transport),'failed');
+ assert.equal(substitute.sent.at(-1).error,'PROTOCOL_ERROR');
+});
+test('SDK managed unknown outcome poisons the invocation even if caught, including legacy generic requestTool API',async()=>{
+ for(const typed of [true,false]){
+  const f=fixture([input,ok(1,{...fetchResult,status:'unknown',result:null})]);
+  assert.equal(await runAgent({assignment:async c=>{
+   const work=typed?c.requestCapability(capability):c.requestTool({tool:'research.read',arguments:capability});
+   await assert.rejects(work,{code:'UNKNOWN_OUTCOME'});
+  }},f.transport),'failed');
+  assert.equal(f.sent.at(-1).error,'UNKNOWN_OUTCOME');
+ }
+});
+test('SDK approval request binds exact write inputs and cannot be interpreted as dispatch receipt',async()=>{
+ const send={operation:'email.send',version:1,grantId:id,arguments:{to:'me@example.org',subject:'Hello',body:'Test'}};
+ const pending={receiptId:null,operation:'email.send',version:1,status:'approval_required',result:null,approvalId:id};
+ const f=fixture([input,ok(1,pending)]);
+ assert.equal(await runAgent({assignment:async c=>{const result=await c.requestApproval(send);assert.deepEqual(result,pending)}},f.transport),'completed');
+ assert.deepEqual(f.sent[0].input,{tool:'email.send',arguments:send});
+ const substitute=fixture([input,ok(1,{...pending,receiptId:id})]);
+ assert.equal(await runAgent({assignment:async c=>{await c.requestApproval(send)}},substitute.transport),'failed');
+ assert.equal(substitute.sent.at(-1).error,'PROTOCOL_ERROR');
+ const approved=fixture([input]);
+ assert.equal(await runAgent({assignment:async c=>{await c.requestApproval({...send,approvalId:id})}},approved.transport),'failed');
+ assert.equal(approved.sent.length,1);
+ assert.equal(approved.sent[0].error,'INVALID_INPUT');
+});
