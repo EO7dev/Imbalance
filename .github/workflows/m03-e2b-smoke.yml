@@ -1,4 +1,4 @@
-name: M03 corrected one-shot E2B diagnostic
+name: M03 provider rejection diagnostic
 on:
   push:
     branches: ['m03/e2b-live-smoke']
@@ -44,7 +44,7 @@ jobs:
           const metadata = {imbalanceSmoke:randomUUID(),purpose:'synthetic-m03-one-shot'};
           const opts = {requestTimeoutMs:8000, retries:0};
           const one = {timeoutMs:60000,metadata,idempotencyKey:metadata.imbalanceSmoke,envs:{},allowInternetAccess:false,network:{allowOut:[],denyOut:['0.0.0.0/0','::/0'],dnsServers:[],allowPublicTraffic:false,exposeLocalhostPorts:false},lifecycle:{onTimeout:'kill',autoResume:false},volumeMounts:{},...opts};
-          let box, attempted=false, ok=false, clean=false, stage='preflight';
+          let box, attempted=false, knownValidationRefusal=false, clean=false, stage='preflight';
           const matches = i => i.metadata?.imbalanceSmoke===metadata.imbalanceSmoke && i.metadata?.purpose===metadata.purpose;
           const emptyArray = x => Array.isArray(x) && x.length === 0;
           async function remove(id) {
@@ -89,18 +89,12 @@ jobs:
               noVolumes:emptyArray(i.volumeMounts)
             };
             console.log('Strict provider readback:',JSON.stringify(checks));
-            stage='metrics';
-            const metrics=await client.Sandbox.getMetrics(box.sandboxId,opts);
-            const disk=metrics.length>0&&metrics.length<=1024&&metrics.every(m=>Number.isSafeInteger(m.diskTotal)&&m.diskTotal>0&&m.diskTotal<=25000*1024*1024);
-            console.log('Disk metric available:',disk);
-            if(!Object.values(checks).every(Boolean)||!disk) throw new Error('policy-blocked');
-            stage='trusted-synthetic-command';
-            const r=await box.commands.run('/usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin node --version',{timeoutMs:5000,requestTimeoutMs:8000,envs:{}});
-            const node24=r.exitCode===0&&/^v24\.\d+\.\d+\s*$/.test(r.stdout);
-            console.log('Node 24 present:',node24);
-            ok=node24;
+            console.log('Unexpected create acceptance; no guest command or artifact will be executed.');
           } catch(e) {
-            const name=e?.name;
+            const name=e?.name; const status=Number.isInteger(e?.statusCode)&&e.statusCode>=400&&e.statusCode<=599?e.statusCode:null;
+            const reason=typeof e?.message==='string'&&/\binvalid denied CIDR\s+::\/0(?:\s|$|["'])/i.test(e.message)?'ipv6-deny-all-rejected':'unclassified';
+            knownValidationRefusal=stage==='create'&&status===400&&reason==='ipv6-deny-all-rejected';
+            console.log('Provider rejection evidence:',JSON.stringify({stage,status,reason,knownValidationRefusal}));
             console.log('BLOCKED at '+stage+'; category '+(['AuthenticationError','RateLimitError','InvalidArgumentError','TemplateNotFoundError','SandboxError','TimeoutError','SandboxUnreachableError','ServiceBusyError'].includes(name)?name:'unclassified'));
           } finally {
             if(box) clean=await remove(box.sandboxId);
@@ -110,11 +104,12 @@ jobs:
                 const rows=[];let pages=0;
                 while(p.hasNext){if(++pages>2)throw new Error();rows.push(...await p.nextItems(opts));if(rows.length>8)throw new Error();}
                 if(rows.length===1&&matches(rows[0])) clean=await remove(rows[0].sandboxId);
-                console.log('Ambiguous create: exact matching live sandboxes:',rows.filter(matches).length,'; no blind retry');
+                if(knownValidationRefusal&&rows.length===0)clean=true;
+              console.log('Matching live sandboxes:',rows.filter(matches).length,'; no blind retry');
               } catch {console.log('Ambiguous create: reconciliation unavailable');}
             } else clean=true;
             console.log('Cleanup independently confirmed:',clean);
           }
           console.log('Public base smoke is diagnostic only; no production attestation was generated.');
-          if(!ok||!clean)process.exitCode=1;
+          process.exitCode=1; // Diagnostic is never a release-gate pass.
           NODE
