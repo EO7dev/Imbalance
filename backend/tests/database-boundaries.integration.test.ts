@@ -29,7 +29,8 @@ await test('real PostgreSQL database boundary, rollback and restart controls',as
     ['GRANT UPDATE(name) ON imbalance.organizations TO imbalance_app','REVOKE UPDATE(name) ON imbalance.organizations FROM imbalance_app'],
     ['GRANT EXECUTE ON FUNCTION imbalance.audit(uuid,uuid,uuid,text,uuid) TO imbalance_app','REVOKE EXECUTE ON FUNCTION imbalance.audit(uuid,uuid,uuid,text,uuid) FROM imbalance_app'],
     ['GRANT CREATE ON SCHEMA imbalance TO imbalance_app','REVOKE CREATE ON SCHEMA imbalance FROM imbalance_app'],
-    ['GRANT SELECT ON imbalance.offer_consents TO imbalance_app','REVOKE SELECT ON imbalance.offer_consents FROM imbalance_app']
+    ['GRANT SELECT ON imbalance.offer_consents TO imbalance_app','REVOKE SELECT ON imbalance.offer_consents FROM imbalance_app'],
+    ['GRANT SELECT ON imbalance.m05_memory TO imbalance_app','REVOKE SELECT ON imbalance.m05_memory FROM imbalance_app']
    ] as const){
     await owner.query(grant);try{await assert.rejects(()=>db.check(),/Restricted database role/);}finally{await owner.query(revoke);}
     await db.check();
@@ -52,6 +53,8 @@ await test('real PostgreSQL database boundary, rollback and restart controls',as
     await assert.rejects(client.query("SELECT imbalance.audit(NULL,NULL,NULL,'forged',NULL)"),/permission denied/i);
     await assert.rejects(client.query('SELECT * FROM imbalance.offer_consents'),/permission denied/i);
     await assert.rejects(client.query('SELECT * FROM imbalance.member_consents'),/permission denied/i);
+    await assert.rejects(client.query('SELECT * FROM imbalance.m05_memory'),/permission denied/i);
+    await assert.rejects(client.query('SELECT * FROM imbalance.m05_lessons'),/permission denied/i);
    }finally{client.release();}
    // Independently exercise actual transaction gateway with interleaved actors.
    const outcomes=await Promise.all(Array.from({length:24},(_,i)=>db.asActor(i%2?a:b,async q=>q(sql`SELECT id FROM imbalance.organizations`))));

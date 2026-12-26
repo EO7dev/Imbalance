@@ -138,11 +138,23 @@ Each module can use a small `domain/`, `application/`, `ports/` and `adapters/` 
 | Knowledge | Organization facts, decisions, commitments and employment-local memory |
 | Experience | Private professional lessons, candidate extraction, consolidation, applicability and token budget |
 | Evaluation / reputation | Independent evidence collection, version comparisons, performance events, corrections |
-| Responsibilities | Growth/research, ranking, GitHub snapshots, briefing and follow-up templates |
+| Responsibilities | Creator-owned agent harness and professional strategy; platform provides scoped tools and evidence |
 | Communication | Messages, notifications, inbox, briefing artifacts, event publication |
 | Usage | Atomic reservations, limits, reconciliation and scoped aggregate accounting |
 
 The runtime may request a tool call but cannot call an external integration directly. The tool gateway validates schemas and resource ownership, checks active employment/version, fresh grants and spending reservations, enforces exact approval where required, then dispatches. Persist receipts independently. No provider API keys or raw employer credentials in prompts, logs, task payloads or creator-visible history. A model output can propose a memory, task or procedure but cannot grant authority or award itself reputation.
+
+### M04 managed capability boundary
+
+M04 extends the M03 fenced runtime, not a second gateway. Creator ceilings and the immutable executable pin are insufficient by themselves: the worker resolves the exact employer operation/version/resource grant, current connection and credential revision, approval and run budget. The connection vault is distinct from the creator BYOK vault. Guest requests carry no credential or trusted tenant identity. Each dispatch is reserved and journaled before network access; unknown effects and costs remain held, not retried. Recheck grants before dispatch and before delivering the result. The SDK returns typed untrusted observations, not platform-authored reasoning or lead scores. Owner-only management projections exclude raw credentials; connection display metadata is not a live-readiness certificate.
+
+Credentialed operations are disabled in the production worker composition for this candidate. Provider adapters and OAuth orchestration are fixture-tested; actual scoped connector authorization, provider pricing/egress and live isolated runtime remain release gates. Public research retrieval validates HTTPS destinations, all DNS answers and pinned addresses; it does not constitute comprehensive data-loss prevention. See M04 implementation and verification reports for exact bounds.
+
+### M05 professional learning boundary
+
+The approved M05 contract adds bounded, revisioned organization and employment records, immutable lesson proposals linked to scoped execution evidence, and an employer review gate. The creator sees only explicitly consented generalized vocabulary, not the original lesson or evidence. Source-employer consent and distinct creator review precede immutable portable snapshot publication. Employers explicitly opt into a snapshot with a revision-bound exact execution pin; the worker records its snapshot at claim. Revocation and expiry override pins. A snapshot does not contain grants, provider credentials, task history or another employer’s content.
+
+Scope and authority are applied before local structured/semantic retrieval; bounded response, request count, storage and reserved-token policies are enforced outside creator code. Results are untrusted data, not automatically injected prompts. Creator harnesses decide how they learn. Free-form employer-derived portable text is not supported in the initial safety profile. No external embedding provider, fine-tuning, certification, professional score or universal learning loop. Live sandbox, live model/tokenizer and connector verification remain separate gates.
 
 ### 4.1 Execution topology
 
@@ -153,7 +165,7 @@ flowchart TD
   Auth --> UseCases[Application use cases]
   UseCases --> DB[(PostgreSQL)]
   UseCases --> Outbox[Transactional outbox]
-  Outbox --> Queue[pg-boss durable queue]
+  Outbox --> Queue[PostgreSQL durable queue]
   Queue --> Worker[Backend worker process]
   Worker --> Runtime[Isolated creator-owned Node.js agent]
   Runtime --> Context[Employment-scoped checkpoint storage]
@@ -208,7 +220,7 @@ All routes below are proposed, not already implemented. Publish a versioned Open
 | `POST /organizations/:orgId/approvals/:id/decision` | Exact action authorization/rejection |
 | `GET /organizations/:orgId/events` | SSE resume with scoped cursor |
 
-Other read routes for leads, notifications and usage can be added within M04/M07; connector callbacks are provider-specific, signature/state verified and deduplicated. Use stable DTOs such as `TaskSummary`, `TaskDetail`, `EvidenceRef`, `ApprovalView`, `AgentPublicProfile`, `CreatorVersionView`, `BriefingView`, `StreamEvent` and `ApiError`. Creator-private DTOs and employer-visible DTOs are separate. Never expose proprietary instructions in public profiles or employer responses. SSE events carry event ID, scope, type, revision and minimal payload; replay cursor is scope-bound. Heartbeats, reconnect backoff, retention gap and snapshot resync are required. If using cookie sessions, use secure HttpOnly cookies, appropriate SameSite and CSRF protection; never place long-lived tokens in URL query strings. If cross-origin is necessary, explicitly restrict CORS and use an authenticated streaming strategy.
+Other scoped read routes for notifications and usage may be added in future modules; connector callbacks are provider-specific, signature/state verified and deduplicated. Use stable DTOs such as `TaskSummary`, `TaskDetail`, `EvidenceRef`, `ApprovalView`, `AgentPublicProfile`, `CreatorVersionView`, `BriefingView`, `StreamEvent` and `ApiError`. Creator-private DTOs and employer-visible DTOs are separate. Never expose proprietary instructions in public profiles or employer responses. SSE events carry event ID, scope, type, revision and minimal payload; replay cursor is scope-bound. Heartbeats, reconnect backoff, retention gap and snapshot resync are required. If using cookie sessions, use secure HttpOnly cookies, appropriate SameSite and CSRF protection; never place long-lived tokens in URL query strings. If cross-origin is necessary, explicitly restrict CORS and use an authenticated streaming strategy.
 
 ## 6. Data and security boundaries
 
@@ -246,7 +258,7 @@ Scaling path: scale worker replicas first; database leases and queue fairness pr
 | M01 | Auth, organization selection | Schema, auth, tenancy, identity/employment, CI |
 | M02 | Studio, credentials form, version and deployment review | Registry, vault, BYOK adapter, versioning and grant contracts |
 | M03 | Minimal task/status and approval surfaces | Queue, runtime, live authority, reservations, recovery |
-| M04 | Leads, evidence, connector setup | Search/GitHub/Gmail/calendar, ranking and receipts |
+| M04 | Employer connections, grants, approvals, tool activity | Managed search/GitHub/Gmail/calendar adapters and authority-bound receipts |
 | M05 | Memory inspection and correction within authorized scope | Retrieval, candidate learning, validation states and portability boundaries |
 | M06 | Review deliverables, evaluation results, employee profile | Independent checks, reputation, releases and rollback |
 | M07 | Full Home/Chat/Work/Employee, PWA, notifications | Briefings, durable chat, SSE replay, notifications |

@@ -116,3 +116,82 @@ test('invalid returned provider scope is never cleaned up using another tenant I
  await runOne({...f,signal:new AbortController().signal});
  assert.deepEqual(f.calls,['claim','artifact','journal','reconcile','finish:reconciliation_required:true:false'])
 });
+
+const experienceQuery={query:'verify source',tags:['source'],context:'research',byteBudget:1024,limit:2} as const;
+const experienceProposal={content:{topic:'research',applicability:['source'],procedure:['Verify independent evidence'],exceptions:[],confidence:80,expiresAt:null},evidenceOrdinal:1,supersedes:null};
+function retrievalResult(items:unknown[],snapshotId:string|null=null){
+ const result={snapshotId,items,bytesUsed:0,truncated:false};
+ while(result.bytesUsed!==Buffer.byteLength(JSON.stringify(result),'utf8'))result.bytesUsed=Buffer.byteLength(JSON.stringify(result),'utf8');
+ return result;
+}
+const experienceItem={id:uuid(),scope:'employment',text:'Verify independent evidence',tags:['source'],confidence:80,kind:'procedure',expiresAt:null,digest:'e'.repeat(64)};
+test('M05 denies injected scope, and old stores fail closed without learning operations',async()=>{
+ const f=fixtures(),g=gateway(f);
+ f.store.experienceRetrieve=async()=>assert.fail('must not dispatch an injected scope');
+ await assert.rejects(g.handle(frame(1,'experience.retrieve',{...experienceQuery,organizationId:uuid()})),/PROTOCOL_ERROR/);
+ assert.equal(g.poisoned(),true);
+ const h=gateway(fixtures());
+ assert.equal(JSON.parse(await h.handle(frame(1,'experience.retrieve',experienceQuery))??'null').error,'UNAVAILABLE');
+ assert.equal(JSON.parse(await h.handle(frame(2,'experience.propose',experienceProposal))??'null').error,'UNAVAILABLE');
+});
+test('M05 invalid retrieval result cannot leak contents or claim success',async()=>{
+ for(const result of [
+  {...retrievalResult([experienceItem]),bytesUsed:0},
+  retrievalResult([experienceItem,experienceItem]),
+  retrievalResult([{...experienceItem,scope:'professional'}]),
+  retrievalResult([{...experienceItem,scope:'professional',confidence:null}],uuid()),
+  retrievalResult([{...experienceItem,scope:'professional',confidence:null,text:'verify-source',tags:['software']}],uuid()),
+  retrievalResult([{...experienceItem,tags:['software']}]),
+  retrievalResult([{...experienceItem,text:'x'.repeat(2000)}]),
+  retrievalResult([experienceItem,{...experienceItem,id:uuid()},{...experienceItem,id:uuid(),digest:'f'.repeat(64)}]),
+  retrievalResult([{...experienceItem,organizationId:uuid()}])
+ ]){
+  const f=fixtures(),g=gateway(f);
+  f.store.experienceRetrieve=async()=>result;
+  f.store.experienceDeliveryCurrent=async()=>true;
+  const raw=await g.handle(frame(1,'experience.retrieve',experienceQuery));
+  assert.equal(JSON.parse(raw??'null').ok,false);
+  assert.equal(raw?.includes(experienceItem.text),false);
+  assert.equal(g.terminalStatus(),'invalid');
+ }
+});
+test('M05 retrieval rechecks revocation and run state after retrieval',async()=>{
+ const f=fixtures(),g=gateway(f);
+ f.store.experienceRetrieve=async()=>retrievalResult([experienceItem]);
+ f.store.experienceDeliveryCurrent=async()=>false;
+ const raw=await g.handle(frame(1,'experience.retrieve',experienceQuery));
+ assert.equal(JSON.parse(raw??'null').error,'DENIED');
+ assert.equal(raw?.includes(experienceItem.text),false);
+ const h=gateway(f);
+ f.store.experienceRetrieve=async()=>{f.revoke();return retrievalResult([experienceItem])};
+ f.store.experienceDeliveryCurrent=async()=>assert.fail('stale run must not deliver');
+ const stale=await h.handle(frame(1,'experience.retrieve',experienceQuery));
+ assert.equal(JSON.parse(stale??'null').error,'STALE');
+});
+test('M05 never delivers context after cancellation during final authorization await',async()=>{
+ const f=fixtures(),ctl=new AbortController();
+ const g=createRuntimeGateway({scope,grants:[],deadlineAt:Date.now()+30000,checkpointFormat:'v1',signal:ctl.signal,store:f.store});
+ f.store.experienceRetrieve=async()=>retrievalResult([experienceItem]);
+ f.store.experienceDeliveryCurrent=async()=>{ctl.abort();return true};
+ const raw=await g.handle(frame(1,'experience.retrieve',experienceQuery));
+ assert.equal(JSON.parse(raw??'null').error,'CANCELLED');
+ assert.equal(raw?.includes(experienceItem.text),false);
+});
+test('M05 lost proposal acknowledgement poisons the invocation',async()=>{
+ const f=fixtures(),g=gateway(f);let called=0;
+ f.store.experiencePropose=async()=>{called++;throw new Error('lost write acknowledgement')};
+ const raw=await g.handle(frame(1,'experience.propose',experienceProposal));
+ assert.equal(JSON.parse(raw??'null').error,'UNKNOWN_OUTCOME');
+ assert.equal(g.terminalStatus(),'invalid');
+ await assert.rejects(g.handle(frame(2,'experience.propose',experienceProposal)),/PROTOCOL_ERROR/);
+ assert.equal(called,1);
+});
+test('M05 returns scoped bounded context and quarantined proposal using exact trusted run binding',async()=>{
+ const f=fixtures(),g=gateway(f),result=retrievalResult([experienceItem]),id=uuid();
+ f.store.experienceRetrieve=async(s,n,input)=>{assert.deepEqual(s,scope);assert.equal(n,1);assert.deepEqual(input,experienceQuery);return result};
+ f.store.experienceDeliveryCurrent=async(s,n)=>{assert.deepEqual(s,scope);assert.equal(n,1);return true};
+ f.store.experiencePropose=async(s,n,input)=>{assert.deepEqual(s,scope);assert.equal(n,2);assert.deepEqual(input,experienceProposal);return {id,state:'quarantined'}};
+ assert.deepEqual(JSON.parse(await g.handle(frame(1,'experience.retrieve',experienceQuery))??'null').result,result);
+ assert.deepEqual(JSON.parse(await g.handle(frame(2,'experience.propose',experienceProposal))??'null').result,{id,state:'quarantined'});
+ await g.handle(terminal);assert.equal(g.terminalStatus(),'completed');
+});
