@@ -47,7 +47,7 @@ Employee runs scheduled/event-triggered jobs while browser is closed, bounded by
 
 ### R4 — Learn and improve
 
-After evaluation or feedback, the platform extracts structured candidate lessons with applicability conditions, confidence, evidence and exceptions. Employer-local lessons may improve that employment after validation. General professional lessons are separate and require confidentiality/rights review and explicit approval before portability. Raw employer content is never transferred to another organization. Candidate professional changes are tested before activation; evidence can be contradicted, superseded or rolled back. Retrieval is bounded by a fixed token budget.
+After assignments or feedback, creator-owned agent harnesses propose structured candidate lessons with applicability conditions, confidence, evidence and exceptions. The platform validates scope, provenance, authority and review state; it does not supply the learning algorithm. Employer-local lessons may improve that employment after validation. General professional lessons are separate and require confidentiality/rights review and explicit approval before portability. Raw employer content is never transferred to another organization. Candidate professional changes are tested before activation; evidence can be contradicted, superseded or rolled back. Retrieval is bounded by a fixed token budget.
 
 ### R5 — Trust and review
 
