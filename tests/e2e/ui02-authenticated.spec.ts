@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {fixture,login,openOrg,layout} from './m07-fixture.js';
 
-test('UI02 named employee and neutral scrollable task status and direct detail links',async({page},testInfo)=>{
+test('UI02 named employee and spatial work ledger and direct detail links',async({page},testInfo)=>{
  const f=await fixture(testInfo.project.name);
  try{
   const base='/api/v1/organizations/'+f.org+'/employments/'+f.employment;
@@ -22,7 +22,15 @@ test('UI02 named employee and neutral scrollable task status and direct detail l
   const surface=await overview.evaluate(el=>getComputedStyle(el).backgroundColor);
   const tones=await Promise.all([incomplete,pending,completed].map(el=>el.evaluate(e=>getComputedStyle(e).backgroundColor)));
   expect(tones).toEqual([surface,surface,surface]);
-  await expect(incomplete.locator('.band-count')).toHaveCSS('border-top-style','solid');
+  for(const category of [incomplete,pending,completed]){
+   await expect(category).toHaveCSS('border-bottom-width','0px');
+   await expect(category.locator('.band-count')).toHaveCSS('border-top-width','0px');
+   await expect(category.locator('.task-list li').first()).toHaveCSS('border-bottom-width','0px');
+   const geometry=await category.evaluate(el=>{const header=el.querySelector('.band-header')!.getBoundingClientRect(),list=el.querySelector('.task-list')!.getBoundingClientRect(),count=el.querySelector('.band-count')!,heading=el.querySelector('h3')!;return {sideBySide:list.left>header.right,stacked:list.top>=header.bottom,ratio:parseFloat(getComputedStyle(count).fontSize)/parseFloat(getComputedStyle(heading).fontSize)}});
+   expect(geometry.ratio).toBeGreaterThan(1.5);
+   if(testInfo.project.name==='desktop')expect(geometry.sideBySide).toBe(true);else expect(geometry.stacked).toBe(true);
+  }
+  expect(await overview.locator('.work-bands').evaluate(el=>parseFloat(getComputedStyle(el).rowGap))).toBeGreaterThanOrEqual(32);
   await expect(incomplete.locator('.task-list li')).toHaveCount(7);
   await expect(incomplete.getByRole('link',{name:/View details/})).toHaveCount(7);
   await expect(pending.locator('.task-list li')).toHaveCount(1);
