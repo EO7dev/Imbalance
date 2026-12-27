@@ -12,6 +12,10 @@ import {EmploymentLearning} from './m05';
 import {EmploymentTrust} from './m06';
 import {useWorkspaceEvents} from './m07-stream';
 import {usePwaStatus} from './pwa';
+import {ArrowLeft,ArrowRight,ChevronLeft,ChevronRight,ListChecks} from 'lucide-react';
+import {workGroups,workGroupRecords,type WorkGroup} from './work-hierarchy';
+import {titleFor,readMessageTitles} from './organization-home';
+import './work-browser.css';
 
 const errorText=(e:unknown)=>e instanceof Error?e.message:'Request unavailable.';
 const date=(s:string)=>new Date(s).toLocaleString();
@@ -83,8 +87,9 @@ function EmployeeWorkspace({api,token,employment,organization}:{api:Api;token:st
  const orgId=employment.organizationId,base='/organizations/'+orgId+'/employments/'+employment.id;
  const [snapshotVerified,setSnapshotVerified]=useState(false);
  useEffect(()=>{if(!online)setSnapshotVerified(false);},[online]);
- const [params]=useSearchParams();const workView=params.get('view')==='work';const parsedTask=C.Id.safeParse(params.get('task'));
+ const [params]=useSearchParams();const workView=params.get('view')==='work';const routeTask=params.get('task'),routeGroup=params.get('group');const parsedTask=C.Id.safeParse(routeTask);
  const [tab,setTab]=useState<Tab>(workView?'Work':'Home'),[parent,setParent]=useState<Parent|null>(null),[draft,setDraft]=useState(''),[selected,setSelected]=useState<string|null>(workView&&parsedTask.success?parsedTask.data:null);
+ useEffect(()=>{if(workView){const exact=C.Id.safeParse(routeTask);setTab('Work');setSelected(exact.success?exact.data:null);}},[workView,routeTask,routeGroup]);
  const dashboard=useRead(api,base,'/workspace',C.M07Dashboard,online);
  const refetch=async(signal?:AbortSignal)=>{
   if(signal?.aborted)throw signal.reason;
@@ -100,7 +105,7 @@ function EmployeeWorkspace({api,token,employment,organization}:{api:Api;token:st
  };
  const live=useWorkspaceEvents({token,orgId,employmentId:employment.id,enabled:online,refresh:refetch});
  const command=useCommand(online,refetch);
- const d=!dashboard.error&&dashboard.data?.employmentId===employment.id?dashboard.data:undefined;
+ const d=!dashboard.error&&dashboard.data?.employmentId===employment.id&&new Set(dashboard.data.tasks.map(t=>t.id)).size===dashboard.data.tasks.length?dashboard.data:undefined;
  const pin=d?.execution.pin&&(d.execution.status==='configured'||(d.execution.status==='blocked'&&d.execution.blocker==='sandbox_verification_required'))&&d.execution.pin.employmentRevision===employment.revision&&employment.status==='active'?d.execution.pin:null;
  const blocked=!!command.pending||command.busy||!online||dashboard.isFetching||live.status!=='connected';
  function select(t:Tab){setTab(t);setSelected(null);}
@@ -129,7 +134,7 @@ function EmployeeWorkspace({api,token,employment,organization}:{api:Api;token:st
   {d&&snapshotVerified&&<><div className="panel m07-runtime" role="status"><strong>{d.execution.runtimeAvailable?'Runtime reported available':'Runtime unavailable'}</strong><p>{d.execution.runtimeAvailable?'Execution requires current authority and a worker.':'Queued requests do not execute until runtime security verification passes. No agent response or work completion is implied.'}</p><span className="muted">Deployment: {d.execution.status}</span></div>
     {tab==='Home'&&<DashboardView d={d} select={select}/>}
     {tab==='Chat'&&<Chat api={api} base={base} online={online} pinId={pin?.id??null} blocked={blocked} command={command} draft={draft} setDraft={setDraft} parent={parent} setParent={setParent} selected={selected} setSelected={setSelected} followUp={followUp}/>}
-    {tab==='Work'&&<Work api={api} base={base} online={online} pinId={pin?.id??null} blocked={blocked} command={command} d={d} selected={selected} setSelected={setSelected} followUp={followUp} employment={employment}/>}
+    {tab==='Work'&&<Work key={routeGroup??'all'} api={api} base={base} online={online} pinId={pin?.id??null} blocked={blocked} command={command} d={d} selected={selected} setSelected={setSelected} followUp={followUp} employment={employment} initialGroup={workGroups.find(g=>g.id===params.get('group'))?.id??'all'}/>}
     {tab==='Employee'&&<article className="panel" inert={live.status!=='connected'}><h2>Employee management</h2><p className="muted">Manage approved versions, budgets, schedules, authority and professional experience. Only server-authorized changes take effect.</p>
     {employment.status!=='terminated'&&<div className="row"><button disabled={blocked} onClick={()=>transition(employment.status==='active'?'suspended':'active')}>{employment.status==='active'?'Suspend employee':'Restore employee'}</button><button className="secondary" disabled={blocked} onClick={()=>transition('terminated')}>Terminate employee</button></div>}
     <EmployeeConfiguration api={api} employment={employment} owner/><EmploymentExecution api={api} employment={employment} owner/><EmploymentManagedTools api={api} employment={employment}/><EmploymentLearning key={employment.revision} api={api} employment={employment}/><EmploymentTrust key={'trust:'+employment.revision} api={api} employment={employment}/></article>}
@@ -145,9 +150,10 @@ function DashboardView({d,select}:{d:Dashboard;select:(t:Tab)=>void}){
  <div className="m02-card"><p className="muted">Settled cost (USD)</p><strong>{money(d.costs.settledMicros)}</strong><p>Reserved, not settled: {money(d.costs.outstandingReservedMicros)}</p><p>Uncertain runs: {d.costs.uncertainRuns}</p></div></div>
  <h3>Recent work</h3>{d.tasks.length===0?<p className="muted">No work has been submitted to this employee.</p>:d.tasks.slice(0,5).map(t=><p key={t.id}>{t.kind} · {labels[t.state]} · {date(t.updatedAt)}</p>)}<button onClick={()=>select('Work')}>Open work records</button></div>;
 }
-function TaskDetail({api,base,id,online,followUp}:{api:Api;base:string;id:string;online:boolean;followUp:(p:Parent)=>void}){
- const q=useRead(api,base,'/tasks/'+id,C.M03TaskDetail,online),t=!q.error&&q.data?.id===id?q.data:undefined;
- return <div className="m02-card"><h3>Task evidence</h3><ReadState pending={q.isPending} error={q.error}/>{t&&<><p>{labels[t.state]}</p><pre>{JSON.stringify(t.payload,null,2)}</pre><h4>Reported progress</h4>{t.progress.length===0&&<p className="muted">No recorded progress.</p>}{t.progress.map(p=><p className="m02-preserve" key={p.runId+':'+p.ordinal}>{p.message}</p>)}
+function assignmentCriteria(payload:unknown){const parsed=z.object({acceptanceCriteria:z.array(z.string().max(1024)).max(50)}).safeParse(payload);return parsed.success?parsed.data.acceptanceCriteria:[];}
+function TaskDetail({api,base,id,online,followUp,expected,requestTitle}:{api:Api;base:string;id:string;online:boolean;followUp:(p:Parent)=>void;expected?:C.M03TaskSummary;requestTitle?:string|undefined}){
+ const q=useRead(api,base,'/tasks/'+id,C.M03TaskDetail,online),match=q.data?.id===id&&(!expected||(q.data.eventId===expected.eventId&&q.data.pinId===expected.pinId&&q.data.kind===expected.kind)),t=!q.error&&match?q.data:undefined;
+ return <div className="m02-card"><h3>Task evidence</h3><ReadState pending={q.isPending} error={q.error}/>{q.data&&!match&&<p role="alert">Task evidence does not match the selected record.</p>}{t&&<><p className={t.state==='submitted'?'work-success':undefined}>{labels[t.state]}</p><h4>Request</h4><p className="m02-preserve">{t.kind==='message'?(requestTitle??'Original message not available here. Inspect the recorded request below.'):titleFor(t)}</p>{t.kind==='assignment'&&assignmentCriteria(t.payload).map((criterion,i)=><p className="work-criterion" key={i}>{criterion}</p>)}<details><summary>Recorded request data</summary><pre>{JSON.stringify(t.payload,null,2)}</pre></details><h4>Reported progress</h4>{t.progress.length===0&&<p className="muted">No recorded progress.</p>}{t.progress.map(p=><p className="m02-preserve" key={p.runId+':'+p.ordinal}>{p.message}</p>)}
  <h4>Runs</h4>{t.runs.length===0&&<p className="muted">No run has started.</p>}{t.runs.map(r=><p key={r.id}>{labels[r.state]} · cleanup {r.cleanupConfirmed?'confirmed':'not confirmed'} · settled cost {r.usage?money(r.usage.maxCostMicros):'unknown'}</p>)}
  <h4>Submitted deliverables</h4>{t.deliverables.length===0&&<p className="muted">No deliverable submitted.</p>}
  {t.deliverables.map(v=><article className="m02-card" key={v.runId+':'+v.ordinal}><strong>{v.name}</strong><p className="muted">Agent-submitted evidence; not an independent verification.</p><pre>{v.content}</pre><details><summary>Evidence digest</summary><code className="break">{v.digest}</code></details>{t.state==='submitted'&&t.runs.some(r=>r.id===v.runId&&r.state==='submitted'&&r.cleanupConfirmed)&&<button className="secondary" onClick={()=>followUp({taskId:t.id,runId:v.runId,ordinal:v.ordinal,digest:v.digest})}>Use as follow-up</button>}</article>)}</>}</div>;
@@ -161,12 +167,55 @@ function Chat({api,base,online,pinId,blocked,command,draft,setDraft,parent,setPa
   command.start({label:'Message',send:async()=>{const result=await api(base+'/conversation',C.M07Message,{method:'POST',body:r.data,key:eventId});requireMatch(result.task.eventId===r.data.eventId&&result.task.pinId===r.data.pinId&&result.message===r.data.message&&sameParent(result.parent,r.data.parent));return result;},done:()=>{setDraft('');setParent(null);setAfter(null);}});
  }
  return <article className="panel"><h2>Conversation</h2><p className="muted">Messages are durable requests to the creator-owned agent. Replies appear only from recorded deliverables.</p><ReadState pending={q.isPending} error={q.error}/>
- {!q.error&&q.data&&<>{q.data.items.length===0&&<p className="muted">No messages on this page.</p>}{q.data.items.map(m=><div className="m07-message" key={m.task.id}><p className="muted">You · {date(m.task.createdAt)}</p><pre>{m.message}</pre><p>{labels[m.task.state]}</p>{m.parent&&<p className="muted break">Follow-up to evidence {m.parent.digest}</p>}<button className="secondary" aria-expanded={selected===m.task.id} onClick={()=>setSelected(selected===m.task.id?null:m.task.id)}>{selected===m.task.id?'Close response':'View response and evidence'}</button>{selected===m.task.id&&<TaskDetail api={api} base={base} id={m.task.id} online={online} followUp={followUp}/>}</div>)}
+ {!q.error&&q.data&&<>{q.data.items.length===0&&<p className="muted">No messages on this page.</p>}{q.data.items.map(m=><div className="m07-message" key={m.task.id}><p className="muted">You · {date(m.task.createdAt)}</p><pre>{m.message}</pre><p>{labels[m.task.state]}</p>{m.parent&&<p className="muted break">Follow-up to evidence {m.parent.digest}</p>}<button className="secondary" aria-expanded={selected===m.task.id} onClick={()=>setSelected(selected===m.task.id?null:m.task.id)}>{selected===m.task.id?'Close response':'View response and evidence'}</button>{selected===m.task.id&&<TaskDetail api={api} base={base} id={m.task.id} online={online} followUp={followUp} expected={m.task} requestTitle={m.message}/>}</div>)}
  <div className="row">{after&&<button className="secondary" onClick={()=>setAfter(null)}>Latest messages</button>}{q.data.next&&<button className="secondary" onClick={()=>setAfter(q.data!.next)}>Older messages</button>}</div></>}
  <form onSubmit={e=>{e.preventDefault();submit();}}>{parent&&<div className="m02-card"><p className="break">Follow-up evidence: {parent.digest}</p><button type="button" className="secondary" disabled={blocked} onClick={()=>setParent(null)}>Remove follow-up</button></div>}<label>Message<textarea required maxLength={4096} value={draft} onChange={e=>setDraft(e.target.value)} disabled={blocked} rows={4}/></label><button disabled={blocked||!pinId||draft.trim().length===0||new TextEncoder().encode(draft).length>4096}>Queue message</button>{!pinId&&<p className="muted">A current approved deployment is required before submitting messages.</p>}</form>
  </article>;
 }
-function Work({api,base,online,pinId,blocked,command,d,selected,setSelected,followUp,employment}:{api:Api;base:string;online:boolean;pinId:string|null;blocked:boolean;command:CommandState;d:Dashboard;selected:string|null;setSelected:(s:string|null)=>void;followUp:(p:Parent)=>void;employment:C.Employment}){
+const listPageSize=8;
+type TaskFilter=WorkGroup|'all';
+function WorkRecordRow({api,base,task,revision,selected,onSelect,onCancel,blocked,messageTitle,messageUnavailable}:{api:Api;base:string;task:C.M03TaskSummary;revision:number;selected:boolean;onSelect:()=>void;onCancel:()=>void;blocked:boolean;messageTitle:string|undefined;messageUnavailable:boolean}){
+ const title=useQuery({queryKey:['ui02-full-title',base,revision,task.id,task.pinId,task.eventId],enabled:task.kind!=='message',queryFn:async({signal})=>{
+  const detail=await api(base+'/tasks/'+task.id,C.M03TaskDetail,{signal});
+  if(detail.id!==task.id||detail.pinId!==task.pinId||detail.eventId!==task.eventId||detail.kind!==task.kind)throw new Error('Mismatched work record.');
+  return titleFor(detail);
+ },retry:false,staleTime:30000,gcTime:60000,refetchOnWindowFocus:false});
+ const label=task.kind==='message'?messageTitle:(!title.error?title.data:undefined),unavailable=task.kind==='message'?messageUnavailable:!!title.error;
+ return <div className={`m02-card work-list-record${selected?' work-list-selected':''}`}>
+  <button type="button" className="work-list-select" aria-label={`Inspect work: ${label??task.kind}`} aria-current={selected?'true':undefined} onClick={onSelect}>
+   <span className="work-list-copy"><strong>{label??(task.kind==='assignment'?'Assignment':task.kind==='message'?'Message':'Scheduled work')}</strong><span className={`work-list-status${task.state==='submitted'?' work-success':''}`}>{task.kind} · {labels[task.state]}</span><span className="muted">{date(task.updatedAt)}{unavailable?' · Title unavailable':''}</span></span><ArrowRight aria-hidden="true"/>
+  </button>
+  {task.cancelRequested&&<p>Cancellation requested; cleanup may still be pending.</p>}
+  {['queued','running'].includes(task.state)&&!task.cancelRequested&&<button className="secondary" disabled={blocked} onClick={onCancel}>Cancel work</button>}
+ </div>;
+}
+function WorkRecords({api,base,online,blocked,d,selected,setSelected,followUp,cancelTask,initialGroup,employment}:{api:Api;base:string;online:boolean;blocked:boolean;d:Dashboard;selected:string|null;setSelected:(id:string|null)=>void;followUp:(p:Parent)=>void;cancelTask:(id:string)=>void;initialGroup:TaskFilter;employment:C.Employment}){
+ const [filter,setFilter]=useState<TaskFilter>(initialGroup),[page,setPage]=useState(()=>Math.max(0,Math.floor((initialGroup==='all'?d.tasks:workGroupRecords(d.tasks,initialGroup)).findIndex(t=>t.id===selected)/listPageSize)));
+ const listRef=useRef<HTMLHeadingElement>(null),detailRef=useRef<HTMLDivElement>(null),qc=useQueryClient();
+ const rows=filter==='all'?d.tasks:workGroupRecords(d.tasks,filter),pages=Math.max(1,Math.ceil(rows.length/listPageSize)),current=Math.min(page,pages-1);
+ const visible=rows.slice(current*listPageSize,(current+1)*listPageSize);
+ const exact=selected?d.tasks.find(t=>t.id===selected):undefined;
+ const messageTasks=visible.filter(t=>t.kind==='message');
+ const messages=useQuery({queryKey:['ui02-full-messages',base,employment.revision,messageTasks.map(t=>[t.id,t.pinId,t.eventId])],enabled:online&&messageTasks.length>0,queryFn:({signal})=>readMessageTitles(api,base,messageTasks,signal),retry:false,staleTime:30000,gcTime:60000,refetchOnWindowFocus:false});
+ useEffect(()=>()=>{qc.removeQueries({queryKey:['ui02-full-title',base,employment.revision]});qc.removeQueries({queryKey:['ui02-full-messages',base,employment.revision]});},[qc,base,employment.revision]);
+ function choose(id:string){setSelected(id);requestAnimationFrame(()=>{detailRef.current?.focus({preventScroll:true});detailRef.current?.scrollIntoView({block:'start',behavior:'auto'});});}
+ function back(){setSelected(null);requestAnimationFrame(()=>{listRef.current?.focus({preventScroll:true});listRef.current?.scrollIntoView({block:'start',behavior:'auto'});});}
+ const total=Object.values(d.counts).reduce((sum,n)=>sum+n,0);
+ return <section className="work-browser" aria-label="Work records">
+  <div className="work-browser-list" role="region" aria-label="Task list">
+   <h3 ref={listRef} tabIndex={-1}>Task list</h3>
+   <div className="work-list-filters" role="group" aria-label="Filter work records">{([{id:'all',label:'All work'},...workGroups] as const).map(g=><button key={g.id} type="button" className="secondary" aria-pressed={g.id===filter} onClick={()=>{setFilter(g.id);setPage(0);setSelected(null)}}>{g.label}</button>)}</div>
+   <p className="muted">{rows.length} recent {rows.length===1?'record':'records'}{total>d.tasks.length?' · History limited to the latest '+d.tasks.length+' records':''}</p>
+   {visible.length===0?<p>No matching recent work.</p>:visible.map(t=><WorkRecordRow key={t.id} api={api} base={base} task={t} revision={employment.revision} selected={selected===t.id} onSelect={()=>choose(t.id)} onCancel={()=>cancelTask(t.id)} blocked={blocked} messageTitle={!messages.error?messages.data?.[t.id]:undefined} messageUnavailable={(messages.isSuccess||messages.isError)&&!messages.data?.[t.id]}/>)}
+   {pages>1&&<div className="work-list-pages"><button type="button" className="secondary" aria-label="Previous task page" disabled={current===0} onClick={()=>setPage(current-1)}><ChevronLeft aria-hidden="true"/></button><span>Page {current+1} of {pages}</span><button type="button" className="secondary" aria-label="Next task page" disabled={current+1>=pages} onClick={()=>setPage(current+1)}><ChevronRight aria-hidden="true"/></button></div>}
+  </div>
+  <div className={`work-browser-detail${selected?' work-detail-active':''}`} role="region" aria-label="Task details" ref={detailRef} tabIndex={-1}>
+   {selected&&<button type="button" className="secondary work-back" onClick={back}><ArrowLeft aria-hidden="true"/> Back to tasks</button>}
+   {exact?<TaskDetail key={exact.id} api={api} base={base} id={exact.id} expected={exact} online={online} followUp={followUp} requestTitle={!messages.error?messages.data?.[exact.id]:undefined}/>:selected?<p role="alert">This task is not in the authorized recent work window. Return to the task list.</p>:<div className="work-detail-empty"><ListChecks aria-hidden="true"/><h3>Select a task</h3><p className="muted">Review its request, progress, runs and deliverables.</p></div>}
+  </div>
+ </section>;
+}
+function Work({api,base,online,pinId,blocked,command,d,selected,setSelected,followUp,employment,initialGroup}:{api:Api;base:string;online:boolean;pinId:string|null;blocked:boolean;command:CommandState;d:Dashboard;selected:string|null;setSelected:(s:string|null)=>void;followUp:(p:Parent)=>void;employment:C.Employment;initialGroup:WorkGroup|'all'}){
  const [objective,setObjective]=useState(''),[criteria,setCriteria]=useState(''),[firstAt,setFirstAt]=useState(''),[interval,setInterval]=useState('86400');
  const schedules=useRead(api,base,'/schedules',TaskList,online);
  const validAssignment=!!C.M03TaskInput.safeParse({pinId,eventId:'00000000-0000-4000-8000-000000000001',kind:'assignment',payload:{objective,acceptanceCriteria:[criteria],payload:{}}}).success;
@@ -174,7 +223,7 @@ function Work({api,base,online,pinId,blocked,command,d,selected,setSelected,foll
  function schedule(){const eventId=crypto.randomUUID(),dateValue=new Date(firstAt);if(!Number.isFinite(dateValue.getTime()))return;const r=C.M03ScheduleInput.safeParse({pinId,eventId,firstAt:dateValue.toISOString(),intervalSeconds:Number(interval),payload:{purpose:'Scheduled briefing'}});if(!r.success)return;command.start({label:'Schedule',send:async()=>{const result=await api(base+'/schedules',C.M03Schedule,{method:'POST',key:eventId,body:r.data});requireMatch(result.eventId===r.data.eventId&&result.pinId===r.data.pinId&&result.intervalSeconds===r.data.intervalSeconds);return result;},done:()=>setFirstAt('')});}
  function cancel(kind:'tasks'|'schedules',id:string){if(!window.confirm('Request cancellation? Existing external effects or cleanup may still be pending.'))return;const key=crypto.randomUUID();command.start({label:'Cancellation',send:()=>api(base+'/'+kind+'/'+id+'/cancel',z.strictObject({cancelled:z.boolean()}),{method:'POST',body:{},key}),acknowledgement:result=>z.strictObject({cancelled:z.boolean()}).parse(result).cancelled?'Cancellation request acknowledged. Review current status and cleanup.':'Server did not confirm cancellation. Review current status.',done:()=>{}});}
  return <article className="panel"><h2>Work management</h2><form onSubmit={e=>{e.preventDefault();submit();}}><label>Assignment objective<textarea required maxLength={4096} value={objective} disabled={blocked} onChange={e=>setObjective(e.target.value)}/></label><label>Acceptance criteria<textarea required maxLength={1024} value={criteria} disabled={blocked} onChange={e=>setCriteria(e.target.value)}/></label><button disabled={blocked||!pinId||!validAssignment}>Queue assignment</button>{!pinId&&<p className="muted">A current approved deployment is required.</p>}</form>
- <h3>Recent assignments and messages</h3>{d.tasks.length===0&&<p className="muted">No records.</p>}{d.tasks.map(t=><div className="m02-card" key={t.id}><strong>{t.kind} · {labels[t.state]}</strong><p className="muted">{date(t.updatedAt)}</p>{t.cancelRequested&&<p>Cancellation requested; cleanup may still be pending.</p>}<div className="row"><button className="secondary" aria-expanded={selected===t.id} onClick={()=>setSelected(selected===t.id?null:t.id)}>{selected===t.id?'Close work details':'Inspect work'}</button>{['queued','running'].includes(t.state)&&!t.cancelRequested&&<button className="secondary" disabled={blocked} onClick={()=>cancel('tasks',t.id)}>Cancel work</button>}</div>{selected===t.id&&<TaskDetail api={api} base={base} id={t.id} online={online} followUp={followUp}/>}</div>)}
+ <WorkRecords api={api} base={base} online={online} blocked={blocked} d={d} selected={selected} setSelected={setSelected} followUp={followUp} cancelTask={id=>cancel('tasks',id)} initialGroup={initialGroup} employment={employment}/>
  <h3>Scheduled briefings</h3><form onSubmit={e=>{e.preventDefault();schedule();}}><label>First scheduled time (local)<input type="datetime-local" required value={firstAt} disabled={blocked} onChange={e=>setFirstAt(e.target.value)}/></label><label>Interval (seconds)<input type="number" min={60} max={604800} required value={interval} disabled={blocked} onChange={e=>setInterval(e.target.value)}/></label><button disabled={blocked||!pinId||!firstAt}>Schedule briefing</button></form><ReadState pending={schedules.isPending} error={schedules.error}/>{!schedules.error&&schedules.data?.items.map(s=><div className="m02-card" key={s.id}><p>{s.active?'Scheduled':'Inactive'} · {date(s.nextAt)} · every {s.intervalSeconds} seconds</p>{s.active&&<button className="secondary" disabled={blocked} onClick={()=>cancel('schedules',s.id)}>Cancel briefing</button>}</div>)}
  <div inert={blocked}><EmploymentTrust key={employment.revision} api={api} employment={employment}/></div></article>;
 }

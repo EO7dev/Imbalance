@@ -83,13 +83,13 @@ export async function fixture(device?:string){
   const otherInvite=C.Id.parse(await exec('creator','SELECT imbalance.offer_employment_with_consent($1,$2,$3) v',[agent,otherConsent,randomUUID()]));
   const otherEmployment=C.Id.parse(await exec('other','SELECT imbalance.accept_invite($1,$2) v',[otherInvite,otherOrg]));
   const work=async(statement:string,args:unknown[]=[])=> (await worker.query<Row>(statement,args)).rows[0]?.v;
-  const task=C.Id.parse(await exec('friend',"SELECT imbalance.m03_enqueue($1,$2,$3,$4,'message',$5::jsonb) v",[org,employment,pin,randomUUID(),JSON.stringify({message:'Synthetic M07 feedback task'})]));
+  const task=C.Id.parse(await exec('friend',"SELECT imbalance.m03_enqueue($1,$2,$3,$4,'message',$5::jsonb) v",[org,employment,pin,randomUUID(),JSON.stringify({message:device?'Review competitor positioning.':'Synthetic M07 feedback task'})]));
   const claim=z.object({runId:C.Id,fence:C.Id,taskId:C.Id,reserved:C.M03Budget}).parse(await work('SELECT imbalance.m03_claim() v'));
   expect(claim.taskId).toBe(task);
   const run=[claim.runId,claim.fence] as const;
   expect(await work('SELECT imbalance.m03_begin_provision($1,$2) v', [...run])).toBe(true);
   expect(await work('SELECT imbalance.m03_mark_provision($1,$2,$3) v',[...run,'synthetic-m07-fixture'])).toBe(true);
-  const evidence='Synthetic M07 evidence '+randomUUID()+' <script>window.__m07Injected=true</script>';
+  const evidence=device?'Reviewed three sample market sources. Identified two research gaps and drafted a follow-up brief. Test evidence; no live agent executed.':'Synthetic M07 evidence '+randomUUID()+' <script>window.__m07Injected=true</script>';
   expect(await work('SELECT imbalance.m03_submit_deliverable($1,$2,1,$3,$4) v',[...run,'sample',evidence])).toBe(true);
   const deliverableDigest=C.M05Digest.parse((await owner.query<Row>('SELECT digest FROM imbalance.m03_deliverables WHERE run_id=$1 AND ordinal=1',[claim.runId])).rows[0]?.digest);
   // The sandbox journal is synthetic, never an attested provider call. The

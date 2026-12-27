@@ -12,6 +12,7 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
  const f=await fixture();
  try{
   const [employer,other,creator]=await Promise.all(contexts.map(c=>c.newPage()));if(!employer||!other||!creator)throw new Error('Missing browser page');
+  let rateLimited=0;for(const page of [employer,other,creator])page.on('response',r=>{if(r.status()===503&&r.headers()['retry-after']){rateLimited++;console.log('M07 browser ingress guard response',new URL(r.url()).pathname,r.headers()['retry-after']);}});
   const base='/api/v1/organizations/'+f.org+'/employments/'+f.employment,workspace='/org/'+f.org+'/employee/'+f.employment;
   const otherMe=other.waitForRequest(r=>new URL(r.url()).pathname==='/api/v1/me'),creatorMe=creator.waitForRequest(r=>new URL(r.url()).pathname==='/api/v1/me');
   await Promise.all([login(employer,'friend'),login(other,'creator'),login(creator,'collaborator')]);
@@ -170,6 +171,7 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await expect(overview.getByLabel('Completed execution: 1')).toBeVisible();
   await expect(overview.getByRole('link',{name:/Please clarify the submitted evidence/}).locator('.task-title')).toHaveText('Please clarify the submitted evidence.');
   if(process.env.UI02_PREVIEW==='1')await employer.locator('.organization-overview').screenshot({path:testInfo.outputPath('ui02-incomplete.png')});
+  expect(rateLimited).toBe(0);
  }finally{await Promise.all(contexts.map(c=>c.close()));await f.close();}
 });
 

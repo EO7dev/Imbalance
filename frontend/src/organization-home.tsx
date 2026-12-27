@@ -17,7 +17,7 @@ const kindLabels:Record<z.infer<typeof C.M03EventKind>,string>={assignment:'Assi
 const selectLabels:Record<C.Employment['status'],string>={active:'Active employment',suspended:'Suspended',terminated:'Terminated'};
 const formatDate=(s:string)=>new Date(s).toLocaleDateString(undefined,{month:'short',day:'numeric'});
 const route=(e:C.Employment)=>`/org/${e.organizationId}/employee/${e.id}`;
-const workRoute=(e:C.Employment,task?:string)=>`${route(e)}?view=work${task?'&task='+encodeURIComponent(task):''}`;
+const workRoute=(e:C.Employment,task?:string,group?:WorkGroup)=>`${route(e)}?view=work${task?'&task='+encodeURIComponent(task):''}${group?'&group='+group:''}`;
 
 function checkDashboard(value:Dashboard,employment:C.Employment){
  if(value.employmentId!==employment.id||new Set(value.tasks.map(t=>t.id)).size!==value.tasks.length)throw new Error('Workspace response scope or records do not match.');
@@ -28,7 +28,7 @@ function checkDashboard(value:Dashboard,employment:C.Employment){
 }
 const detailPayload=z.object({objective:z.string().min(1).max(4096)});
 const scheduledPayload=z.object({purpose:z.string().min(1).max(1024)});
-function titleFor(detail:C.M03TaskDetail){
+export function titleFor(detail:C.M03TaskDetail){
  const payload=detail.payload;
  if(detail.kind==='assignment'){const parsed=detailPayload.safeParse(payload);return parsed.success?parsed.data.objective:kindLabels.assignment;}
  if(detail.kind==='message')return kindLabels.message;
@@ -40,7 +40,7 @@ function topRows(d:Dashboard,group:typeof groups[number]){
 /** M07 follow-ups store a structured, quoted evidence envelope in the SDK
  * payload. Only the conversation endpoint has the authoritative original
  * message. Never guess whether a user-authored JSON string is an envelope. */
-async function readMessageTitles(api:Api,base:string,tasks:C.M03TaskSummary[],signal:AbortSignal){
+export async function readMessageTitles(api:Api,base:string,tasks:C.M03TaskSummary[],signal:AbortSignal){
  const remaining=new Map(tasks.map(t=>[t.id,t]));const seen=new Set<string>();const cursors=new Set<string>();const titles:Record<string,string>={};let after:string|null=null;
  for(let page=0;page<2&&remaining.size>0;page++){
   const data:z.infer<typeof C.M07ChatPage>=await api(base+'/conversation'+(after?'?after='+encodeURIComponent(after):''),C.M07ChatPage,{signal});
@@ -79,7 +79,7 @@ function GroupBand({api,employment,d,group,expanded,rows,page,onToggle,onPage,me
  <div id={regionId}>{(expanded||group.id!=='submitted')&&<>{rows.length>0?<ul className="task-list">{rows.map(t=><TaskRow key={t.id} api={api} employment={employment} task={t} messageTitle={messageTitles?.[t.id]} messageUnavailable={messagesResolved&&!messageTitles?.[t.id]}/>)}</ul>:count>0?<p className="band-note">Earlier records are outside the recent work window.</p>:<p className="band-note">{group.id==='incomplete'?'No incomplete work.':group.id==='pending'?'No pending work.':'No submitted work.'}</p>}</>}
  {expanded&&pages>1&&<div className="band-pagination" aria-label={`${group.label} detail pages`}><button type="button" className="secondary" aria-label={`Previous ${group.label.toLowerCase()} page`} disabled={page===0} onClick={()=>onPage(page-1)}><ChevronLeft aria-hidden="true"/></button><span>Page {page+1} of {pages}</span><button type="button" className="secondary" aria-label={`Next ${group.label.toLowerCase()} page`} disabled={page+1>=pages} onClick={()=>onPage(page+1)}><ChevronRight aria-hidden="true"/></button></div>}</div>
  <div className="band-footer">{expanded&&recent.length>0?<span className="band-preview-note">{page*detailPageSize+1}–{page*detailPageSize+rows.length} of {recent.length} recent{count>recent.length?` · ${count} total`:''}</span>:group.id!=='submitted'&&count>rows.length?<span className="band-preview-note">{rows.length} of {count} shown{count>recent.length?' · recent records only':''}</span>:<span/>}
- <button type="button" className="secondary band-details" aria-label={`${expanded?'Hide':'View'} ${group.label.toLowerCase()} details`} aria-expanded={expanded} aria-controls={regionId} disabled={count===0&&!expanded} onClick={onToggle}>{expanded?'Hide details':'View details'} <ChevronDown aria-hidden="true" className={expanded?'expanded-chevron':undefined}/></button></div>
+ {count>0&&<Link className="band-full-link" aria-label={`Open full ${group.label.toLowerCase()} list`} to={workRoute(employment,undefined,group.id)}>Full list <ArrowRight aria-hidden="true"/></Link>}<button type="button" className="secondary band-details" aria-label={`${expanded?'Hide':'View'} ${group.label.toLowerCase()} details`} aria-expanded={expanded} aria-controls={regionId} disabled={count===0&&!expanded} onClick={onToggle}>{expanded?'Hide details':'View details'} <ChevronDown aria-hidden="true" className={expanded?'expanded-chevron':undefined}/></button></div>
  </section>;
 }
 function WorkStatus({api,employment,role,d,refresh,refreshing}:{api:Api;employment:C.Employment;role:string|undefined;d:Dashboard;refresh:()=>void;refreshing:boolean}){
