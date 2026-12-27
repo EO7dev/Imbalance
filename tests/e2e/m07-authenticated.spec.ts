@@ -24,8 +24,8 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   const tree=employer.getByRole('article',{name:'Organization structure'});
   await expect(tree.getByRole('button',{name:new RegExp(f.agentName)})).toHaveAttribute('aria-pressed','true');
   await expect(tree.getByText('Active employment',{exact:true})).toBeVisible();
-  await expect(overview.getByLabel('Completed execution: 1')).toBeVisible();
-  await expect(overview.getByLabel('Incomplete: 4')).toBeVisible();
+  await expect(overview.getByText('1 of 5 tasks completed',{exact:true})).toBeVisible();
+  await expect(overview.getByText('4 of 5 tasks incomplete',{exact:true})).toBeVisible();
   const incomplete=overview.getByRole('region',{name:'Incomplete',exact:true});
   await expect(incomplete.locator('.task-list li')).toHaveCount(4);
   await expect(incomplete.getByRole('link',{name:/View details/})).toHaveCount(4);
@@ -42,13 +42,13 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await employer.route('**'+base+'/workspace',async r=>{const real=await r.fetch();expect(real.ok()).toBe(true);const original=C.M07Dashboard.parse(await real.json());await r.fulfill({response:real,json:{...original,employmentId:f.otherEmployment}})}, {times:1});
   await overview.getByRole('button',{name:'Refresh work status'}).click();
   await expect(overview.getByText('Work status could not be refreshed.')).toBeVisible();
-  await expect(overview.getByLabel('Completed execution: 1')).toHaveCount(0);
+  await expect(overview.getByText('1 of 5 tasks completed',{exact:true})).toHaveCount(0);
   await overview.getByRole('button',{name:'Refresh work status'}).click();
-  await expect(overview.getByLabel('Completed execution: 1')).toBeVisible();
+  await expect(overview.getByText('1 of 5 tasks completed',{exact:true})).toBeVisible();
   await contexts[0]!.setOffline(true);
   await expect(employer.getByText('Offline. Workspace records are hidden until you reconnect.')).toBeVisible();
   await expect(tree).toHaveCount(0);await expect(overview).toHaveCount(0);
-  await contexts[0]!.setOffline(false);await expect(overview.getByLabel('Completed execution: 1')).toBeVisible();
+  await contexts[0]!.setOffline(false);await expect(overview.getByText('1 of 5 tasks completed',{exact:true})).toBeVisible();
   await employer.getByRole('link',{name:'Open employee workspace',exact:true}).click();
   const token=(await current).headers()['authorization'];if(!token)throw new Error('Missing bearer authorization');
   await expect(employer.getByText('Runtime unavailable',{exact:true})).toBeVisible();
@@ -110,7 +110,7 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   // may not supply this task's title. Recovery must read the original record.
   await employer.route('**'+base+'/conversation',async route=>{const real=await route.fetch();expect(real.ok()).toBe(true);const original=C.M07ChatPage.parse(await real.json());await route.fulfill({response:real,json:{...original,items:original.items.map(record=>record.task.id===exactTask?{...record,task:{...record.task,eventId:randomUUID()},message:'Substituted title'}:record)}})},{times:1});
   await employer.getByRole('link',{name:'← '+f.orgName,exact:true}).click();
-  await expect(overview.getByLabel('Pending: 1')).toBeVisible();
+  await expect(overview.getByText('1 of 6 tasks pending',{exact:true})).toBeVisible();
   const pendingBand=overview.getByRole('region',{name:'Pending',exact:true});
   await expect(pendingBand.getByText('Title unavailable',{exact:true})).toBeVisible();
   await expect(pendingBand.getByRole('link',{name:/Queued · not executed · Title unavailable/})).toHaveCount(1);
@@ -167,9 +167,9 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await employer.getByRole('button',{name:'Chat',exact:true}).click();
   await expect(employer.getByText('Please clarify the submitted evidence.',{exact:true})).toHaveCount(1);
   await employer.getByRole('link',{name:'← '+f.orgName,exact:true}).click();
-  await expect(overview.getByLabel('Incomplete: 5')).toBeVisible();
-  await expect(overview.getByLabel('Pending: 0')).toBeVisible();
-  await expect(overview.getByLabel('Completed execution: 1')).toBeVisible();
+  await expect(overview.getByText('5 of 6 tasks incomplete',{exact:true})).toBeVisible();
+  await expect(overview.getByText('0 of 6 tasks pending',{exact:true})).toBeVisible();
+  await expect(overview.getByText('1 of 6 tasks completed',{exact:true})).toBeVisible();
   await expect(overview.getByRole('link',{name:/Please clarify the submitted evidence/}).locator('.task-title')).toHaveText('Please clarify the submitted evidence.');
   if(process.env.UI02_PREVIEW==='1')await employer.locator('.organization-overview').screenshot({path:testInfo.outputPath('ui02-incomplete.png')});
   expect(rateLimited).toBe(0);
