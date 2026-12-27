@@ -1,3 +1,4 @@
+import type {CredentialVault,InferenceGateway} from '../providers/index.js';
 import {createHash} from 'node:crypto';
 import type {Pool} from 'pg';
 import {z} from 'zod';
@@ -17,7 +18,10 @@ const StoredFile=z.strictObject({path:ArtifactPath,contentsBase64:z.string().max
 const StoredArtifact=z.strictObject({registration:z.unknown(),files:z.array(StoredFile).max(ARTIFACT_MAX_FILES)});
 const ExperienceCandidates=z.strictObject({snapshotId:Id.nullable(),items:z.array(M05RetrievedItem).max(M05_MAX_CANDIDATES),truncated:z.boolean()});
 const Checkpoint=z.strictObject({version:z.number().int().nonnegative(),format:z.string(),state:M03Json});
-export function createWorkerStore(pool:Pool,managedOptions:ManagedExecutorOptions={}):WorkerStore{
+const Route=z.strictObject({model:z.string(),endpoint:z.string(),
+ binding:z.strictObject({ownerId:Id,credentialId:Id,revision:z.number().int().positive()}),
+ encrypted:z.strictObject({keyId:z.string(),nonce:z.string(),tag:z.string(),ciphertext:z.string()})});
+export function createWorkerStore(pool:Pool,managedOptions:ManagedExecutorOptions={},inference?:{vault:CredentialVault;gateway:InferenceGateway}):WorkerStore{
  const executor=createManagedExecutor(managedOptions);
  async function query(sql:string,args:unknown[]=[]):Promise<unknown>{
   let r;
@@ -42,6 +46,26 @@ export function createWorkerStore(pool:Pool,managedOptions:ManagedExecutorOption
  async function fn(name:string,scope:Fence){return query(name,[scope.runId,scope.fence])}
  async function acknowledged(result:unknown){if(result!==true)throw new RuntimeFault('STALE')}
  return {
+  model:async(scope,i,input,signal)=>{
+   if(!inference)throw new RuntimeFault('UNAVAILABLE');
+   const route=Route.parse(await fn('SELECT imbalance.p01_route($1,$2) AS result',scope));
+   const secret=inference.vault.decrypt(route.encrypted,route.binding);
+   const digest=createHash('sha256').update(JSON.stringify([scope.runId,i,route.binding,route.model,route.endpoint,input])).digest('hex');
+   const params=[scope.runId,scope.fence,i,digest];
+   let dispatched=false;
+   try{
+    const reply=await inference.gateway.infer(secret,route.model,route.endpoint,input,signal,async tokens=>{
+     await acknowledged(await query('SELECT imbalance.p01_reserve($1,$2,$3,$4,$5) AS result',[...params,tokens]));
+     dispatched=true;
+    });
+    await acknowledged(await query('SELECT imbalance.p01_settle($1,$2,$3,$4,$5,$6) AS result',[...params,reply.tokens,reply.generation]));
+    return reply.result;
+   }catch(error){
+    if(dispatched)throw new RuntimeFault('UNKNOWN_OUTCOME');
+    if(error instanceof RuntimeFault)throw error;
+    throw new RuntimeFault('UNAVAILABLE');
+   }
+  },
   claim:()=>query('SELECT imbalance.m03_claim() AS result'),
   tick:()=>query('SELECT imbalance.m03_tick() AS result'),
   recover:()=>query('SELECT imbalance.m03_recover() AS result'),
@@ -143,6 +167,8 @@ export function createWorkerStore(pool:Pool,managedOptions:ManagedExecutorOption
    await query('SELECT imbalance.m05_retrieval_current($1::uuid,$2::uuid,$3::integer) AS result',[scope.runId,scope.fence,n])===true,
   experiencePropose:async(scope,n,input)=>M05ProposalReceipt.parse(await query(
    'SELECT imbalance.m05_propose($1::uuid,$2::uuid,$3::integer,$4::jsonb) AS result',[scope.runId,scope.fence,n,JSON.stringify(input)])),
-  finish:async(scope,outcome,usage,receipt)=>(await query('SELECT imbalance.m03_finish($1::uuid,$2::uuid,$3::text,$4::jsonb,$5::jsonb) AS result',[scope.runId,scope.fence,outcome,usage===null?null:JSON.stringify(usage),JSON.stringify(receipt)]))===true
+  finish:async(scope,outcome,usage,receipt,digest)=>digest!==undefined?
+   (await query('SELECT imbalance.p02_finish($1,$2,$3,$4,$5,$6) AS result',[scope.runId,scope.fence,outcome,JSON.stringify(usage),JSON.stringify(receipt),digest]))===true:
+   (await query('SELECT imbalance.m03_finish($1::uuid,$2::uuid,$3::text,$4::jsonb,$5::jsonb) AS result',[scope.runId,scope.fence,outcome,usage===null?null:JSON.stringify(usage),JSON.stringify(receipt)]))===true
  }
 }

@@ -26,6 +26,11 @@ export const M06Certification=z.strictObject({id:Id,evaluationId:Id,bindingDiges
 export const M06FeedbackInput=z.strictObject({runId:Id,ordinal:z.number().int().min(1).max(10000),digest:M05Digest,decision:z.enum(['accepted','rejected','correction_requested','disputed']),expectedRevision:z.number().int().min(0).max(1000)});
 export const M06Feedback=z.strictObject({...M06FeedbackInput.shape,id:Id,revision:z.number().int().min(1).max(1000),createdAt:M05Timestamp}).refine(v=>v.revision===v.expectedRevision+1);
 export const M06Career=z.strictObject({verifiedSuccesses:Units,verifiedFailures:Units,securityIncidents:Units,appropriateRefusals:Units});
-export const M06Profile=z.strictObject({evaluations:z.array(M06Evaluation).max(128),certifications:z.array(M06Certification).max(128),career:M06Career,liveVerificationAvailable:z.literal(false)}).refine(v=>v.certifications.length===0&&Object.values(v.career).every(n=>n===0),{message:'Live certification and verified career credit unavailable'});
+export const M06Profile=z.strictObject({evaluations:z.array(M06Evaluation).max(128),certifications:z.array(M06Certification).max(128),career:M06Career,liveVerificationAvailable:z.boolean()}).refine(v=>v.liveVerificationAvailable?
+ v.certifications.length>0&&new Set(v.certifications.map(c=>c.id)).size===v.certifications.length&&
+ v.certifications.every(c=>Date.parse(c.expiresAt)>Date.parse(c.issuedAt)&&v.evaluations.some(e=>e.id===c.evaluationId&&e.bindingDigest===c.bindingDigest&&e.report===null)):
+ v.certifications.length===0&&Object.values(v.career).every(n=>n===0),{message:'Inconsistent independent verification evidence'});
 export const M06FeedbackList=z.strictObject({items:z.array(M06Feedback).max(256)});
 export const M06UpgradeIntent=z.strictObject({candidate:M06Candidate,certificateId:Id,expectedPinId:Id,expectedEmploymentRevision:z.number().int().min(1).max(2147483647)});
+
+export const P05Choice=z.strictObject({pinId:Id,certificateId:Id});

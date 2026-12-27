@@ -1,4 +1,5 @@
-import {useRef,useState} from 'react';
+import {connectGoogle} from './google';
+import {useEffect,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
@@ -52,6 +53,20 @@ const providerLabel={tavily:'Tavily research',github:'GitHub',google:'Google Wor
 function Connections({api,orgId}:{api:Api;orgId:string}){
  const path='/organizations/'+orgId+'/connections',q=useRead(api,path,connectionList);
  const refresh=async()=>{await q.refetch({throwOnError:true})};const command=useCommand(refresh);
+ const google=useRead(api,'/connectors/google',z.strictObject({configured:z.boolean()}));
+ const active=useRef<AbortController|null>(null);
+ useEffect(()=>()=>active.current?.abort(),[api,orgId]);
+ function authorize(c:z.infer<typeof C.M04Connection>){
+  if(!matching||c.provider!=='google'||c.state==='revoked'||command.disabled)return;
+  const target=path+'/'+c.id+'/google';
+  void command.run(async key=>{
+   const ctl=new AbortController();active.current=ctl;
+   if(c.state==='unverified')return connectGoogle(api,target,c.revision,key,ctl.signal);
+   return api(target+'/refresh',C.M04Connection,{method:'POST',body:{revision:c.revision},key,signal:ctl.signal});
+  },r=>{
+   if(r.id!==c.id||r.resource!==c.resource||r.organizationId!==orgId||r.provider!=='google'||r.state!=='verified'||r.revision!==c.revision+1)throw Error('Unexpected Google connection');
+  });
+ }
  const [provider,setProvider]=useState<typeof providers[number]>('github'),[name,setName]=useState(''),[resource,setResource]=useState(''),[scopes,setScopes]=useState<string[]>([]);
  const items=q.error?undefined:q.data?.items;
  const matching=items?.every(c=>c.organizationId===orgId)===true;
@@ -71,7 +86,7 @@ function Connections({api,orgId}:{api:Api;orgId:string}){
   });
  }
  return <div aria-label="Employer connections" className="m02-form">
-  <h3>Employer-owned connections</h3><p className="muted">Register only connection metadata. Live credential verification and OAuth setup are unavailable. No access is granted by registering a connection. Never paste an access token, password or authorization code into these fields.</p>
+  <h3>Employer-owned connections</h3><p className="muted">Register only connection metadata. {google.data?.configured&&!google.error?'Use Connect Google to authorize a registered Google account.':'Live credential verification and OAuth setup are unavailable.'} No access is granted by registering a connection. Never paste an access token, password or authorization code into these fields.</p>
   <ReadStatus pending={q.isPending} error={q.error} refreshing={q.isFetching} onRefresh={()=>void q.refetch()}/>
   {items&&!matching&&<p role="alert" className="error">Unexpected organization scope. Connection records are hidden.</p>}
   <form onSubmit={e=>{e.preventDefault();create()}} autoComplete="off">
@@ -89,6 +104,7 @@ function Connections({api,orgId}:{api:Api;orgId:string}){
    <p className="muted break">{providerLabel[c.provider]} · resource: <code>{c.resource}</code></p><p className="muted break">Requested scopes: {c.scopes.join(', ')||'None'}</p>
    <p className="muted">Revision {c.revision} · credential revision {c.credentialRevision}{c.expiresAt?' · expiry '+date(c.expiresAt):''}</p>
    <p className="muted break">Connection ID: <code>{c.id}</code></p>
+   {google.data?.configured&&!google.error&&c.provider==='google'&&(c.state==='unverified'||c.state==='verified')&&<button type="button" disabled={command.disabled||q.isFetching} onClick={()=>authorize(c)}>{c.state==='verified'?'Refresh Google access':'Connect Google'}</button>}
    {c.state==='unverified'&&<p className="error">Connection unverified. External dispatch is blocked.</p>}
    {c.state==='revoked'&&<p className="muted">Revoked. No new dispatch using this connection.</p>}
    {c.state==='verified'&&<p className="muted">Server reports credential verification. Scoped employer grants and live runtime authorization remain separately required.</p>}

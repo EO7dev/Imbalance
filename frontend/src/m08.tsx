@@ -18,7 +18,7 @@ function useRead<T>(api:Api,path:string,schema:z.ZodType<T>){
 function Status({query}:{query:{isFetching:boolean;error:unknown}}){return <>{query.isFetching&&<p role="status">Reading current server records…</p>}{query.error&&<p className="error" role="alert">{errorText(query.error)}</p>}</>}
 function ReadinessPanel({api}:{api:Api}){
  const q=useRead(api,'/release-readiness',C.M08Readiness);
- return <><Status query={q}/>{!q.error&&q.data&&<div><p className="error">Production release blocked. Independent live verification required.</p><ul><li>Certification: {q.data.certification}</li><li>Sandbox: {q.data.sandbox}</li><li>Provider: {q.data.provider}</li><li>Pilot: {q.data.pilot}</li></ul></div>}<button type="button" className="secondary" disabled={q.isFetching} onClick={()=>void q.refetch()}>Refresh release readiness</button></>;
+ return <><Status query={q}/>{!q.error&&q.data&&<div><p className="error">{q.data.pilot==='pending'?'Release evidence verified. Pilot acceptance pending.':'Production release blocked. Independent live verification required.'}</p><ul><li>Certification: {q.data.certification}</li><li>Sandbox: {q.data.sandbox}</li><li>Provider: {q.data.provider}</li><li>Pilot: {q.data.pilot}</li></ul></div>}<button type="button" className="secondary" disabled={q.isFetching} onClick={()=>void q.refetch()}>Refresh release readiness</button></>;
 }
 export function ReleaseReadiness({api}:{api:Api}){return <Section title="Release readiness"><ReadinessPanel api={api}/></Section>}
 function ListingCard({listing:l}:{listing:Listing}){
@@ -51,7 +51,8 @@ function ListingPanel({api,agentId}:{api:Api;agentId:string}){
   const parsed=C.M08ListingCommand.safeParse({kind:'draft',expectedRevision:current?.revision??0,evaluationId:data.get('evaluation'),terms:{title:data.get('title'),responsibilities:data.get('responsibilities'),limitations:data.get('limitations'),capabilities:data.getAll('capability'),limits:{maxTokens:num('tokens'),maxToolCalls:num('tools'),maxSeconds:num('seconds'),maxCostMicros:num('cost')},intervalSeconds:data.get('interval')===''?null:num('interval'),computePayer:'creator',price:{currency:'USD',monthlyMinor:num('price'),settlement:'manual'}}});
   if(!parsed.success){setError('Check required fields, bounds and supported capability choices.');return;}void submit(parsed.data);
  }
- return <><p className="error">Private drafts only. Live certification and hiring are unavailable. Draft terms do not grant any capability or create employment.</p><p>Use printable ASCII text for this draft. Do not include secrets, proprietary instructions or confidential employer data in listing terms.</p><Status query={q}/><Status query={trust}/>{(q.data&&!valid||trust.data&&!validTrust)&&<p role="alert" className="error">Unexpected record scope. Records hidden.</p>}
+ return <><p className="error">Draft terms grant no permissions. A private offer requires a current independent certificate and employer consent.</p><p>Use printable ASCII text for this draft. Do not include secrets, proprietary instructions or confidential employer data in listing terms.</p><Status query={q}/><Status query={trust}/>{(q.data&&!valid||trust.data&&!validTrust)&&<p role="alert" className="error">Unexpected record scope. Records hidden.</p>}
+ {current?.status==='draft'&&!disabled&&<CertifiedOffer key={current.revision} api={api} listing={current}/>}
  <button type="button" className="secondary" disabled={busy||q.isFetching||trust.isFetching} onClick={()=>void reconcile()}>{unknown?'Inspect current listing state':'Refresh private listing records'}</button>
  {error&&<p role="alert" className="error">{error}</p>}{unknown&&<p role="alert" className="error">Outcome unknown. Do not blindly retry. Inspect current listing records before a new request. If reloading, review server state first.</p>}{message&&<p role="status">{message}</p>}
  {!q.error&&valid&&<><h3>Private listing history</h3>{!current&&<p>No drafts yet.</p>}{q.data?.items.map(item=><ListingCard key={item.revision} listing={item}/>)}{current?.status==='draft'&&<button type="button" className="secondary" disabled={disabled} onClick={()=>{if(window.confirm('Withdraw this private draft? Its revision history remains.'))void submit({kind:'withdraw',expectedRevision:current.revision})}}>Withdraw private draft</button>}</>}
@@ -80,3 +81,31 @@ function ExportPanel({api,employment}:{api:Api;employment:C.Employment}){
  return <><p>Owner-only export of the latest 100 employment task summaries and server-recorded cost/cleanup metadata. Not a full archive, invoice or provider-confirmed settlement.</p><Status query={q}/>{error&&<p role="alert" className="error">{error}</p>}{data&&!valid&&<p role="alert" className="error">Unexpected employment scope. Export unavailable.</p>}{valid&&!q.error&&<><p>Employment: {data.status} · revision {data.revision} · {data.tasks.length} task summaries.</p>{data.truncated&&<p role="alert">Export truncated. Earlier task summaries are omitted.</p>}<p>Settled recorded usage: {data.costs.settledMicros} USD micros. Outstanding reservations: {data.costs.outstandingReservedMicros} USD micros. Uncertain runs: {data.costs.uncertainRuns}. Unconfirmed cleanup: {data.costs.unconfirmedCleanup}.</p><button type="button" disabled={q.isFetching} onClick={()=>void download()}>Download employment metadata</button></>}<button type="button" className="secondary" disabled={q.isFetching} onClick={()=>void q.refetch()}>Refresh export metadata</button></>;
 }
 export function EmploymentExport({api,employment}:{api:Api;employment:C.Employment}){return <Section title="Employment metadata export"><ExportPanel api={api} employment={employment}/></Section>}
+
+function CertifiedOffer({api,listing}:{api:Api;listing:Listing}){
+ const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[held,setHeld]=useState(false);
+ const lock=useRef(false);
+ async function send(event:FormEvent<HTMLFormElement>){
+  event.preventDefault();
+  if(lock.current||held)return;
+  const form=event.currentTarget,data=new FormData(form);
+  const parsed=C.M08HireIntent.safeParse({expectedRevision:listing.revision,bindingDigest:listing.bindingDigest,
+   certificateId:data.get('certificate'),consentCode:data.get('consent')});
+  if(!parsed.success){setNotice('Check the certificate ID and one-use consent code.');return;}
+  lock.current=true;setBusy(true);setNotice('');
+  try{
+   const response=await api('/agents/'+listing.agentId+'/private-listing/hire',C.P05Invitation,
+    {method:'POST',body:parsed.data,key:crypto.randomUUID()});
+   form.reset();setNotice('Offer '+response.inviteId+' awaits employer acceptance.');
+  }catch(error){
+   if(!isDeterministicRejection(error)){setHeld(true);setNotice('Offer unconfirmed. Review existing invitations before retrying.');}
+   else setNotice(errorText(error));
+  }finally{setBusy(false);lock.current=false;}
+ }
+ return <details><summary>Send a certified private offer</summary>
+ <form onSubmit={send}><fieldset disabled={held||busy}><legend>Revision {listing.revision}</legend>
+ <label>Independent certificate ID<input required name="certificate"/></label>
+ <label>Employer consent code<input type="password" autoComplete="off" required name="consent"/></label>
+ <button type="submit">{busy?'Checking eligibility…':'Send for employer review'}</button>
+ </fieldset>{notice&&<p role="status">{notice}</p>}</form></details>;
+}

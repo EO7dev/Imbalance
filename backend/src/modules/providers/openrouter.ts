@@ -1,3 +1,4 @@
+import {M03ModelRequest,M03ModelResult} from '@imbalance/contracts';
 import {z} from 'zod';
 import {Fault} from '../../http/errors.js';
 import {validCredential} from './vault.js';
@@ -5,6 +6,9 @@ import {validCredential} from './vault.js';
 /** A credential's metadata and model/tool-probe evidence are distinct. This port never executes a tool. */
 export interface ProviderRoute{model:string;endpoint:string}
 export interface ProbeEvidence {generationRef:string;promptTokens:number;completionTokens:number;totalTokens:number;costUsd:number}
+export interface InferenceGateway {
+ infer(secret:string,model:string,endpoint:string,input:M03ModelRequest,signal:AbortSignal,reserve:(tokens:number)=>Promise<void>):Promise<{result:M03ModelResult;generation:string;tokens:number}>;
+}
 export interface ProviderGateway {
   checkCredential(secret:string):Promise<void>;
   checkCompatibility(secret:string,model:string,endpoint:string):Promise<void>;
@@ -175,18 +179,21 @@ function checkPricing(entry:z.infer<typeof endpointSchema>,route:Route){
   return {worstUsd:Number(worst)/dollarsPerPico,prompt:Number(prompt)/1_000_000,completion:Number(completion)/1_000_000,request:Number(request)/dollarsPerPico,contextLength:entry.context_length};
 }
 /** Explicit injected fetch is a transport seam for tests only. Production uses native fetch and a fixed HTTPS origin. */
-export function createOpenRouterGateway(routesJson:string,fetcher:typeof fetch=fetch,timeoutMs=4000):ProviderGateway{
+export function createOpenRouterGateway(routesJson:string,fetcher:typeof fetch=fetch,timeoutMs=4000):ProviderGateway & InferenceGateway{
   const routes=parseRoutes(routesJson);
   if(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>10_000)throw new Fault('UNAVAILABLE');
   const routeFor=(model:string,endpoint:string)=>routes.find(r=>r.model===model&&r.endpoint===endpoint);
-  async function request(path:string,secret:string,deadline:number,maxBytes:number,body?:unknown):Promise<unknown>{
+  async function request(path:string,secret:string,deadline:number,maxBytes:number,body?:unknown,signal?:AbortSignal):Promise<unknown>{
     if(!validCredential(secret))throw new ProviderFault('invalid_credential');
     const remaining=Math.ceil(deadline-performance.now());
     if(remaining<=0)throw new ProviderFault('timeout');
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),remaining);
+    const cancel=()=>controller.abort();
+    signal?.addEventListener('abort',cancel,{once:true});
     const url=base+path;
     try{
+      signal?.throwIfAborted();
       const headers:Record<string,string>={Authorization:'Bearer '+secret,Accept:'application/json'};
       const init:RequestInit={method:body===undefined?'GET':'POST',headers,signal:controller.signal,redirect:'error',cache:'no-store',credentials:'omit'};
       if(body!==undefined){headers['Content-Type']='application/json';init.body=JSON.stringify(body);}
@@ -214,7 +221,7 @@ export function createOpenRouterGateway(routesJson:string,fetcher:typeof fetch=f
       if(error instanceof ProviderFault)throw error;
       if(controller.signal.aborted)throw new ProviderFault('timeout');
       throw new ProviderFault('provider_unavailable');
-    }finally{clearTimeout(timer);controller.abort();}
+    }finally{signal?.removeEventListener('abort',cancel);clearTimeout(timer);controller.abort();}
   }
   async function metadata(secret:string,deadline:number){
     const result=decode(keySchema,await request('/key',secret,deadline,65_536)).data;
@@ -279,7 +286,33 @@ export function createOpenRouterGateway(routesJson:string,fetcher:typeof fetch=f
     if(result.id.includes(secret))throw new ProviderFault('invalid_response');
     return {generationRef:result.id,promptTokens:usage.prompt_tokens,completionTokens:usage.completion_tokens,totalTokens:usage.total_tokens,costUsd:usage.cost};
   }
+  const infer:InferenceGateway['infer']=async(secret,model,endpoint,rawInput,signal,reserve)=>{
+    const input=M03ModelRequest.parse(rawInput);
+    signal.throwIfAborted();
+    const deadline=performance.now()+timeoutMs;
+    const {route,price}=await compatible(secret,model,endpoint,deadline);
+    if(price.prompt!==0||price.completion!==0||price.request!==0||input.maxOutputTokens>=price.contextLength)
+      throw new ProviderFault('budget_exhausted');
+    signal.throwIfAborted();
+    await reserve(price.contextLength+input.maxOutputTokens);
+    const raw=await request('/chat/completions',secret,deadline,262144,{
+      model,messages:input.messages,max_tokens:input.maxOutputTokens,stream:false,
+      provider:{only:[endpoint],allow_fallbacks:false,require_parameters:true,data_collection:'deny',max_price:{prompt:0,completion:0,request:0}}
+    },signal);
+    const reply=decode(completionSchema.extend({
+      choices:z.tuple([z.object({index:z.literal(0),finish_reason:z.literal('stop'),
+        message:z.object({role:z.literal('assistant'),content:z.string().min(1),tool_calls:z.never().optional()})})]),
+      usage:completionSchema.shape.usage.extend({completion_tokens:z.number().int().positive().max(input.maxOutputTokens),cost:z.literal(0),is_byok:z.literal(false).optional()})
+    }),raw);
+    const u=reply.usage;
+    const text=reply.choices[0].message.content;
+    if(reply.model!==model||reply.provider!==route.providerResponseName)throw new ProviderFault('route_mismatch');
+    if(reply.id.includes(secret)||text.includes(secret)||u.prompt_tokens+u.completion_tokens!==u.total_tokens||u.prompt_tokens>price.contextLength)
+      throw new ProviderFault('invalid_response');
+    return {result:M03ModelResult.parse({text,toolProposals:[]}),tokens:u.total_tokens,generation:reply.id};
+  };
   return Object.freeze({
+    infer,
     configured:(model:string,endpoint:string)=>routeFor(model,endpoint)!==undefined,
     routes:()=>Object.freeze(routes.map(({model,endpoint})=>Object.freeze({model,endpoint}))),
     checkCredential:async(secret:string)=>{await metadata(secret,performance.now()+timeoutMs);},

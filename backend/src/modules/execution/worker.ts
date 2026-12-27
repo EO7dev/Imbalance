@@ -21,13 +21,15 @@ export interface WorkerStore extends RuntimeGatewayStore {
  beginProvision(scope:Fence):Promise<boolean>;
  markProvision(scope:Fence,id:string):Promise<boolean>;
  artifact(scope:Fence):Promise<{registration:unknown;files:readonly ArtifactBytes[]}>;
- finish(scope:Fence,outcome:RunOutcome,usage:Budget|null,receipt:{sandboxId:string|null;cleanupConfirmed:boolean;exitCode:number|null}):Promise<boolean>;
+ finish(scope:Fence,outcome:RunOutcome,usage:Budget|null,receipt:{sandboxId:string|null;cleanupConfirmed:boolean;exitCode:number|null},receiptDigest?:string):Promise<boolean>;
  tick():Promise<unknown>;
  recover():Promise<unknown>;
 }
 const zeroUsage:Budget={maxCostMicros:0,maxTokens:0,maxToolCalls:0,maxSeconds:0,maxComputeSeconds:0,maxStorageBytes:0};
-export interface WorkerOptions {store:WorkerStore;provider:SandboxProvider;signal:AbortSignal;now?:()=>number}
-export async function runOne({store,provider,signal,now=Date.now}:WorkerOptions):Promise<'idle'|'processed'> {
+export interface WorkerOptions {store:WorkerStore;provider:SandboxProvider;signal:AbortSignal;now?:()=>number;
+ finalUsage?:(binding:{runId:string;sandboxId:string;artifactDigest:string;policyDigest:string})=>Promise<{usage:Budget;digest:string}>;
+}
+export async function runOne({store,provider,signal,finalUsage,now=Date.now}:WorkerOptions):Promise<'idle'|'processed'> {
  // No claim occurs until provider account/strict isolation/rate/TTL is actually
  // attested. A fixture must be separately injected by test code only.
  const readiness=await provider.ready();
@@ -114,10 +116,20 @@ export async function runOne({store,provider,signal,now=Date.now}:WorkerOptions)
   await heartbeat;
   signal.removeEventListener('abort',stop);
  }
- // There is no independently verified actual billing receipt port yet.
-  // Any attempted provisioning can consume provider credits even if deleted.
-  // Preserve the full reservation and reconcile separately, never invent usage.
-  if(started||!cleanupConfirmed)outcome='reconciliation_required';
-  if(!await store.finish(scope,outcome,started?null:zeroUsage,{sandboxId:journaledId,cleanupConfirmed,exitCode}))throw new Error('M03_FINISH_NOT_COMMITTED');
+ let usage:Budget|null=started?null:zeroUsage;
+ let receiptDigest:string|undefined;
+ if(started&&journaledId&&cleanupConfirmed&&finalUsage&&outcome!=='reconciliation_required'){
+  try{
+   const receipt=await finalUsage({runId:claim.runId,sandboxId:journaledId,artifactDigest:claim.artifactDigest,policyDigest:readiness.evidenceDigest});
+   const actual=M03Budget.parse(receipt.usage);
+   for(const key of Object.keys(actual) as (keyof Budget)[]){
+    if(actual[key]>claim.reserved[key])throw Error('Usage exceeds reservation');
+   }
+   receiptDigest=ArtifactDigest.parse(receipt.digest);
+   usage=actual;
+  }catch{usage=null;}
+ }
+ if(!cleanupConfirmed||usage===null)outcome='reconciliation_required';
+ if(!await store.finish(scope,outcome,usage,{sandboxId:journaledId,cleanupConfirmed,exitCode},receiptDigest))throw new Error('M03_FINISH_NOT_COMMITTED');
  return 'processed';
 }

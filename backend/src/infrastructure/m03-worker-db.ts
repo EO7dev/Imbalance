@@ -1,6 +1,9 @@
 import type pg from 'pg';
 // The worker cannot impersonate API actors or directly access tenant tables.
 const functions=[
+ 'p06_current(text)','p06_heartbeat(text)',
+ 'p02_finish(uuid,uuid,text,jsonb,jsonb,text)',
+ 'p01_route(uuid,uuid)','p01_reserve(uuid,uuid,integer,text,integer)','p01_settle(uuid,uuid,integer,text,integer,text)',
  'm03_tick()','m03_claim()','m03_heartbeat(uuid,uuid)','m03_begin_provision(uuid,uuid)','m03_mark_provision(uuid,uuid,text)',
  'm03_checkpoint_read(uuid,uuid)','m03_checkpoint_write(uuid,uuid,integer,text,jsonb)','m03_record_progress(uuid,uuid,integer,text)',
  'm03_submit_deliverable(uuid,uuid,integer,text,text)','m03_finish(uuid,uuid,text,jsonb,jsonb)','m03_recover()',

@@ -11,8 +11,9 @@ export const ManagedClaim=z.strictObject({id:z.uuid(),operation:M04Operation,res
 export type ManagedClaim=z.infer<typeof ManagedClaim>;
 export interface ManagedExecutorOptions{
  /** Providers must be individually cleared independently of a sandbox. The
-  * production composition deliberately supplies no credentialed providers yet. */
+  * worker must also enforce expiry before external dispatch. */
  vault?:EmployerVault;
+ clearanceExpiresAt?:number;
  verifiedProviders?:readonly ('github'|'tavily'|'google')[];
  /** Test-only transport injection; production composition does not pass these. */
  publicTransport?:SafeTransport; googleTransport?:typeof fetch;
@@ -21,7 +22,7 @@ export function createManagedExecutor(options:ManagedExecutorOptions={}){
  const providers=new Set(options.verifiedProviders??[]);
  function supports(op:M04Operation){
   const provider=M04OperationRegistry[op].provider;
-  return provider===null||(options.vault!==undefined&&providers.has(provider));
+  return provider===null||(options.vault!==undefined&&providers.has(provider)&&Date.now()<(options.clearanceExpiresAt??Infinity));
  }
  return {supports,async execute(claim:ManagedClaim,signal:AbortSignal,beforeDispatch:()=>Promise<void>){
   const op=claim.operation,definition=M04OperationRegistry[op];
@@ -36,6 +37,11 @@ export function createManagedExecutor(options:ManagedExecutorOptions={}){
     (definition.scope!==null&&!con.metadata.scopes.includes(definition.scope))||con.metadata.expiresAt!==null&&Date.parse(con.metadata.expiresAt)<=Date.now())throw new ConnectorFault('denied');
   const credential=options.vault.decrypt(con.envelope,{organizationId:con.metadata.organizationId,connectionId:con.metadata.id,provider:con.metadata.provider,revision:con.metadata.credentialRevision});
   if(definition.scope!==null&&!credential.scopes.includes(definition.scope)||credential.expiresAt!==null&&Date.parse(credential.expiresAt)<=Date.now())throw new ConnectorFault('denied');
+  const authorize=beforeDispatch;
+  beforeDispatch=async()=>{
+   await authorize();
+   if(!supports(op)||credential.expiresAt!==null&&Date.parse(credential.expiresAt)<=Date.now())throw new ConnectorFault('denied');
+  };
   const ctx={credential:credential.accessToken,resource:claim.resource,signal,beforeDispatch};
   switch(op){
    case 'research.search':{

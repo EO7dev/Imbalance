@@ -59,11 +59,17 @@ async function member(q:Query,orgId:string,userId:string){
  if(!row)throw new Fault('NOT_FOUND');
  return C.Member.parse(row);
 }
-export function buildServer(database:Database,verify:Verifier,m02?:M02Services,m04?:M04GoogleServices){
+export function buildServer(database:Database,verify:Verifier,m02?:M02Services,m04?:M04GoogleServices,release?:{digest:string;expiresAt:number}){
  const app=Fastify({logger:false,bodyLimit:32768,requestTimeout:15000,connectionTimeout:15000,trustProxy:false,requestIdHeader:false,genReqId:()=>crypto.randomUUID()});
  const limitIngress=rateLimiter(300),limitMutations=rateLimiter(60);
  // trustProxy is false: never derive the pre-auth bucket from caller-controlled headers.
  app.addHook('onRequest',async req=>{if(req.url.startsWith('/api/')||req.url.split('?')[0]==='/ready')limitIngress(req.ip);});
+ if(release)app.addHook('onRequest',async req=>{
+  if(req.url==='/health')return;
+  if(release.expiresAt<=Date.now())throw new Fault('UNAVAILABLE');
+  if(req.method==='POST'&&['/api/v1/agents/:id/invites','/api/v1/organizations/:orgId/invites/:inviteId/accept'].includes(req.routeOptions.url??''))throw new Fault('UNAVAILABLE');
+  if(req.url!=='/ready')await database.checkRelease(release.digest);
+ });
  app.addHook('onSend',async(_request,reply,payload)=>{reply.header('Cache-Control','no-store');reply.header('X-Content-Type-Options','nosniff');reply.header('Referrer-Policy','no-referrer');return payload;});
  app.setErrorHandler((err,request,reply)=>{const status=err&&typeof err==='object'&&'statusCode' in err?err.statusCode:undefined;const code=status===400||status===413||status===415?'INVALID_INPUT':classify(err);const result=describe(code,request.id);if(err instanceof RateLimitFault)reply.header('Retry-After','60');else if(result.status>=500)console.error(JSON.stringify({requestId:request.id,code}));return reply.status(result.status).send(result.body);});
  app.setNotFoundHandler((req,reply)=>{const r=describe('NOT_FOUND',req.id);return reply.code(r.status).send(r.body);});
@@ -73,7 +79,7 @@ export function buildServer(database:Database,verify:Verifier,m02?:M02Services,m
   return database.asActor(principal,work);
  }
  app.get('/health',async()=>({status:'alive'}));
- app.get('/ready',async()=>{try{await database.check();return {status:'ready'};}catch{throw new Fault('UNAVAILABLE');}});
+ app.get('/ready',async()=>{try{await database.check(release?.digest);return {status:'ready'};}catch{throw new Fault('UNAVAILABLE');}});
  app.get('/api/v1/me',req=>actor(req,async(_q,id)=>C.User.parse({id})));
  app.post('/api/v1/me/member-consents',req=>actor(req,async q=>{
   const b=input(C.MemberConsentInput,req.body),key=command(req);
@@ -112,7 +118,7 @@ export function buildServer(database:Database,verify:Verifier,m02?:M02Services,m
  registerM05(app,actor);
  registerM06(app,actor);
  registerM07(app,actor);
- registerM08(app,actor);
+ registerM08(app,actor,release!==undefined);
  registerM07Stream(app,actor);
  registerM04Google(app,database,async req=>{
   const principal=await verify(req.headers.authorization);

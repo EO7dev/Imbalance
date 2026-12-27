@@ -34,6 +34,10 @@ import {createGoogleConnectionStore} from '../infrastructure/m04-oauth-store.js'
 export interface M04GoogleServices{vault:EmployerVault;config:GoogleOAuthConfig}
 type Authenticate=(req:FastifyRequest)=>Promise<{principal:Principal;actorId:string}>;
 export function registerM04Google(app:FastifyInstance,db:Database,authenticate:Authenticate,services?:M04GoogleServices){
+ app.get('/api/v1/connectors/google',async req=>{
+  await authenticate(req);
+  return {configured:services!==undefined&&new URL(services.config.redirectUri).pathname==='/google-callback.html'};
+ });
  const base='/api/v1/organizations/:orgId/connections/:id/google';
  async function scoped(req:FastifyRequest,revision:number){
   const p=parse(OrgId,req.params);cmd(req);

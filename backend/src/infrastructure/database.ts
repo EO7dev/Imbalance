@@ -9,11 +9,18 @@ export function createDatabase(connectionString:string){
  const db=drizzle(pool);
  return {
   close:()=>pool.end(),
-  async check(){
+  async checkRelease(release:string|null=null){
+   const gate=await pool.query<{ok:boolean}>('SELECT imbalance.p06_current($1) AS ok',[release]);
+   if(gate.rows[0]?.ok!==true)throw new Error('Deployment mismatch');
+  },
+  async check(release:string|null=null){
+   await this.checkRelease(release);
    const r=await pool.query<{safe:boolean}>(`WITH allowed(signature) AS (VALUES
      ('imbalance.actor_id()'),('imbalance.is_owner(uuid)'),('imbalance.is_member(uuid)'),
      ('imbalance.register_actor()'),('imbalance.create_organization(text,uuid)'),
      ('imbalance.create_agent(text,uuid)'),('imbalance.revoke_invite(uuid)'),
+     ('imbalance.p06_current(text)'),
+     ('imbalance.p05_offer(uuid,uuid,integer,text,uuid,text)'),('imbalance.p05_review(uuid,uuid)'),('imbalance.p05_accept(uuid,uuid,jsonb)'),
      ('imbalance.accept_invite(uuid,uuid)'),('imbalance.transition_employment(uuid,uuid,text,integer)'),
      ('imbalance.issue_offer_consent(uuid,uuid,text,uuid)'),('imbalance.issue_member_consent(uuid,text,uuid)'),
      ('imbalance.offer_employment_with_consent(uuid,text,uuid)'),('imbalance.grant_member_with_consent(uuid,text,uuid)'),
@@ -80,7 +87,7 @@ export function createDatabase(connectionString:string){
      AND NOT EXISTS(SELECT 1 FROM unnest(ARRAY['users','organizations','memberships','agents','hiring_invites','employments','deployments','audit_events','offer_consents','member_consents','provider_connections','provider_secrets','provider_commands','provider_probes','agent_versions','deployment_revisions','deployment_intents','m03_repository_grants','m03_artifact_builds','m03_artifacts','m03_execution_pins','m03_current_execution','m03_execution_intents','m03_tasks','m03_schedules','m03_runs','m03_checkpoints','m03_progress','m03_deliverables','m04_connections','m04_connection_secrets','m04_commands','m04_grants','m04_approvals','m04_effects','m04_oauth_states','m04_refresh_holds','m05_memory','m05_lessons','m05_lesson_reviews','m05_transfers','m05_snapshots','m05_adoptions','m05_run_pins','m05_retrievals','m05_commands','m06_releases','m06_evaluations','m06_fixture_reports','m06_feedback_events','m06_certificates','m06_certificate_revocations','m06_verified_outcomes','m07_event_heads','m07_events','m07_message_links','m07_notification_preferences','m07_inbox_read','m07_commands','m08_listing_revisions']) AS name
        WHERE to_regclass('imbalance.'||name) IS NULL)
      AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-       WHERE n.nspname='imbalance' AND (left(c.relname,4) IN ('m05_','m06_','m07_','m08_') OR c.relname IN ('offer_consents','member_consents','provider_secrets','provider_commands','provider_probes','deployment_revisions','deployment_intents','m03_repository_grants','m03_artifact_builds','m03_artifacts','m03_execution_pins','m03_current_execution','m03_execution_intents','m03_tasks','m03_schedules','m03_runs','m03_checkpoints','m03_progress','m03_deliverables','m04_connections','m04_connection_secrets','m04_commands','m04_grants','m04_approvals','m04_effects','m04_oauth_states','m04_refresh_holds'))
+       WHERE n.nspname='imbalance' AND (left(c.relname,4) IN ('m05_','m06_','m07_','m08_','p01_','p02_','p04_','p05_','p06_') OR c.relname IN ('offer_consents','member_consents','provider_secrets','provider_commands','provider_probes','deployment_revisions','deployment_intents','m03_repository_grants','m03_artifact_builds','m03_artifacts','m03_execution_pins','m03_current_execution','m03_execution_intents','m03_tasks','m03_schedules','m03_runs','m03_checkpoints','m03_progress','m03_deliverables','m04_connections','m04_connection_secrets','m04_commands','m04_grants','m04_approvals','m04_effects','m04_oauth_states','m04_refresh_holds'))
          AND (has_table_privilege(current_user,c.oid,'SELECT') OR has_any_column_privilege(current_user,c.oid,'SELECT')))
    ) AS safe FROM pg_roles WHERE rolname=current_user`);
    if(r.rows[0]?.safe!==true)throw new Error('Restricted database role or migration missing');

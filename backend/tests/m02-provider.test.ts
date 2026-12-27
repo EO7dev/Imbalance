@@ -241,3 +241,35 @@ test('public OpenRouter catalog numeric discount metadata does not invalidate ze
  const paid=fixtures([json(keyData),json({...catalog,data:{...catalog.data,endpoints:[{...endpointData,pricing:{prompt:'1',completion:'0',discount:1}}]}})]);
  await assert.rejects(createOpenRouterGateway(rules,paid.fetcher).checkCompatibility(secret,model,endpoint),cause('budget_exhausted'));
 });
+
+const inference={...completion,choices:[{index:0,finish_reason:'stop',message:{role:'assistant',content:'Verified response'}}]};
+const input={messages:[{role:'user' as const,content:'Test'}],maxOutputTokens:32};
+test('P01 reserves before dispatch and returns only validated text and usage',async()=>{
+ const {fetcher,called}=fixtures([json(keyData),json(catalog),json(inference)]);
+ const result=await createOpenRouterGateway(rules,fetcher).infer(secret,model,endpoint,input,new AbortController().signal,async cap=>{
+  assert.equal(called.length,2);assert.equal(cap,4128);
+ });
+ assert.deepEqual(result,{result:{text:'Verified response',toolProposals:[]},tokens:112,generation:completion.id});
+ const body=JSON.parse(String(called[2]?.init?.body));
+ assert.deepEqual(body.provider.only,[endpoint]);assert.equal(body.provider.allow_fallbacks,false);
+ assert.equal(body.max_tokens,32);assert.equal(JSON.stringify(body).includes(secret),false);
+});
+test('P01 rejects charged, substituted, truncated, leaked and inconsistent responses without retry',async()=>{
+ for(const bad of [{...inference,provider:'other'},{...inference,usage:{...completion.usage,cost:1}},
+ {...inference,usage:{...completion.usage,total_tokens:50}},completion,{...inference,id:'gen-'+secret},
+ {...inference,choices:[{...inference.choices[0],finish_reason:'length'}]}]){
+  const {fetcher,called}=fixtures([json(keyData),json(catalog),json(bad)]);
+  await assert.rejects(createOpenRouterGateway(rules,fetcher).infer(secret,model,endpoint,input,new AbortController().signal,async()=>{}));
+  assert.equal(called.length,3);
+ }
+});
+test('P01 refuses paid routes, stale reservations and cancellation before inference',async()=>{
+ for(const mode of ['paid','stale','cancel']){
+  const ctl=new AbortController();
+  const {fetcher,called}=fixtures([json(keyData),json(mode==='paid'?{data:{id:model,endpoints:[{...endpointData,pricing:{...endpointData.pricing,prompt:'0.000001'}}]}}:catalog)]);
+  await assert.rejects(createOpenRouterGateway(rules,fetcher).infer(secret,model,endpoint,input,ctl.signal,async()=>{
+   if(mode==='stale')throw Error('STALE');if(mode==='cancel')ctl.abort();
+  }));
+  assert.equal(called.length,2);
+ }
+});
