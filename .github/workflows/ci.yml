@@ -1,4 +1,4 @@
-name: M01–M07 acceptance
+name: M01–M08 development acceptance
 on:
   push:
   pull_request:
@@ -6,7 +6,9 @@ permissions:
   contents: read
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    # Pin the OS family: Ubuntu 26.04 (ubuntu-latest) ships PostgreSQL 18.
+    # The M08 physical restore gate requires PostgreSQL 16 native tools.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     # Development acceptance only: no live sandbox or credentialed provider.
     # E2B lifecycle tests inject deterministic fixtures; do not start a real
@@ -141,6 +143,17 @@ jobs:
       - run: npm run test:e2e:m05
       - run: npm run test:e2e:m06
       - run: npm run test:e2e:m07
+      - run: npm run test:e2e:m08
+      - name: Disposable physical backup and restore
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PG_BIN=/usr/lib/postgresql/16/bin
+          for tool in initdb pg_ctl postgres; do
+            test -x "$PG_BIN/$tool"
+            "$PG_BIN/$tool" --version | grep -E "PostgreSQL\) 16\."
+          done
+          npm run test:backup:m08
       - name: Remove disposable database
         if: always()
         run: |

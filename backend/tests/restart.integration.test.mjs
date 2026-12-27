@@ -1,4 +1,4 @@
-// Integration-only process restart test. Uses the built production entrypoint,
+// Integration-only process restart test. Uses the built development-only entrypoint,
 // a real disposable PostgreSQL database, and the local HTTPS test-only issuer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -84,7 +84,7 @@ async function tokenFor(issuer,ca,account){
 }
 
 function launchApi({port,issuer,certFile}){
- const child=spawn(process.execPath,[apiFile],{stdio:['ignore','pipe','pipe'],env:{...process.env,
+ const child=spawn(process.execPath,[apiFile,'--development-only'],{stdio:['ignore','pipe','pipe'],env:{...process.env,
   NODE_EXTRA_CA_CERTS:certFile,NODE_TLS_REJECT_UNAUTHORIZED:'1',DATABASE_URL:database.toString(),
   OIDC_ISSUER:issuer,OIDC_JWKS_URL:issuer+'/jwks',OIDC_AUDIENCE:audience,OIDC_TOKEN_TYPE:'at+jwt',
   HOST:'127.0.0.1',PORT:String(port)}});
@@ -93,7 +93,7 @@ function launchApi({port,issuer,certFile}){
  child.stdout.setEncoding('utf8');
  child.stdout.on('data',chunk=>{
   output=(output+chunk).slice(-4096);
-  if(output.includes('Imbalance M01 API listening on port '+port))run.started=true;
+  if(output.includes('Imbalance development-only API listening on port '+port))run.started=true;
  });
  // Only drain diagnostics. Don't echo subprocess logs that could contain
  // provider/database details in unrelated future changes.
@@ -146,7 +146,7 @@ async function apiRequest(base,token,path,{method='GET',body,key}={}){
   ...(body===undefined?{}:{body:JSON.stringify(body)})});
 }
 
-test('real production API restart preserves identity, scoped organization and exact idempotency',{timeout:90000},async()=>{
+test('real compiled development-only API restart preserves identity, scoped organization and exact idempotency',{timeout:90000},async()=>{
  const dir=await mkdtemp(join(tmpdir(),'imbalance-restart-'));
  const previous=process.env.IMBALANCE_E2E_TEST;
  process.env.IMBALANCE_E2E_TEST='1';
