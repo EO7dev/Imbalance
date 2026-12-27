@@ -203,10 +203,20 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await expect(employer.getByLabel('Time zone',{exact:true})).toHaveValue('Africa/Lagos');
   const mark=employer.getByRole('button',{name:'Mark displayed notifications read'});await expect(mark).toBeEnabled();await mark.click();
   await expect(employer.getByText('0 unread',{exact:true})).toBeVisible();
+  if(!committed)throw new Error('No committed follow-up.');
+  const exactTask=committed.task.id;
+  // A schema-valid conversation response with a substituted event identity
+  // may not supply this task's title. Recovery must read the original record.
+  await employer.route('**'+base+'/conversation',async route=>{const real=await route.fetch();expect(real.ok()).toBe(true);const original=C.M07ChatPage.parse(await real.json());await route.fulfill({response:real,json:{...original,items:original.items.map(record=>record.task.id===exactTask?{...record,task:{...record.task,eventId:randomUUID()},message:'Substituted title'}:record)}})},{times:1});
   await employer.getByRole('link',{name:'← '+f.orgName,exact:true}).click();
   await expect(overview.getByLabel('Pending: 1')).toBeVisible();
+  const pendingBand=overview.getByRole('region',{name:'Pending',exact:true});
+  await expect(pendingBand.getByText('Queued · not executed · Title unavailable',{exact:true})).toBeVisible();
+  await expect(pendingBand.getByText('Substituted title',{exact:true})).toHaveCount(0);
+  await overview.getByRole('button',{name:'Refresh work status'}).click();
   const pendingTask=overview.getByRole('link',{name:/Please clarify the submitted evidence/});
-  await expect(pendingTask).toBeVisible();
+  await expect(pendingTask.locator('.task-title')).toHaveText('Please clarify the submitted evidence.');
+  await expect(pendingBand.getByText(/previousDeliverable/)).toHaveCount(0);
   if(process.env.UI02_PREVIEW==='1')await employer.locator('.organization-overview').screenshot({path:testInfo.outputPath('ui02-pending.png')});
   await pendingTask.click();
   await expect(employer.getByRole('button',{name:'Work',exact:true})).toHaveAttribute('aria-current','page');
@@ -258,7 +268,7 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await expect(overview.getByLabel('Incomplete: 5')).toBeVisible();
   await expect(overview.getByLabel('Pending: 0')).toBeVisible();
   await expect(overview.getByLabel('Completed execution: 1')).toBeVisible();
-  await expect(overview.getByRole('link',{name:/Please clarify the submitted evidence/})).toBeVisible();
+  await expect(overview.getByRole('link',{name:/Please clarify the submitted evidence/}).locator('.task-title')).toHaveText('Please clarify the submitted evidence.');
   if(process.env.UI02_PREVIEW==='1')await employer.locator('.organization-overview').screenshot({path:testInfo.outputPath('ui02-incomplete.png')});
  }finally{await Promise.all(contexts.map(c=>c.close()));await f.close();}
 });

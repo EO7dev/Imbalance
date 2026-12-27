@@ -31,40 +31,65 @@ function checkDashboard(value:Dashboard,employment:C.Employment){
  return value;
 }
 const detailPayload=z.object({objective:z.string().min(1).max(4096)});
-const messagePayload=z.object({message:z.string().min(1).max(8192)});
 const scheduledPayload=z.object({purpose:z.string().min(1).max(1024)});
 function titleFor(detail:C.M03TaskDetail){
  const payload=detail.payload;
  if(detail.kind==='assignment'){const parsed=detailPayload.safeParse(payload);return parsed.success?parsed.data.objective:kindLabels.assignment;}
- if(detail.kind==='message'){const parsed=messagePayload.safeParse(payload);return parsed.success?parsed.data.message:kindLabels.message;}
+ if(detail.kind==='message')return kindLabels.message;
  const parsed=scheduledPayload.safeParse(payload);return parsed.success?parsed.data.purpose:kindLabels.scheduled;
 }
-function TaskRow({api,employment,task}:{api:Api;employment:C.Employment;task:C.M03TaskSummary}){
+function topRows(d:Dashboard,group:typeof groups[number]){
+ return group.states.flatMap(state=>d.tasks.filter(t=>t.state===state)).slice(0,3);
+}
+/** M07 follow-ups store a structured, quoted evidence envelope in the SDK
+ * payload. Only the conversation endpoint has the authoritative original
+ * message. Never guess whether a user-authored JSON string is an envelope. */
+async function readMessageTitles(api:Api,base:string,tasks:C.M03TaskSummary[],signal:AbortSignal){
+ const remaining=new Map(tasks.map(t=>[t.id,t]));const seen=new Set<string>();const cursors=new Set<string>();const titles:Record<string,string>={};let after:string|null=null;
+ for(let page=0;page<2&&remaining.size>0;page++){
+  const data:z.infer<typeof C.M07ChatPage>=await api(base+'/conversation'+(after?'?after='+encodeURIComponent(after):''),C.M07ChatPage,{signal});
+  for(const record of data.items){
+   if(seen.has(record.task.id))throw new Error('Conversation records are ambiguous.');seen.add(record.task.id);
+   const expected=remaining.get(record.task.id);if(!expected)continue;
+   if(record.task.kind!=='message'||record.task.eventId!==expected.eventId||record.task.pinId!==expected.pinId)throw new Error('Message record does not match selected work.');
+   titles[record.task.id]=record.message;remaining.delete(record.task.id);
+  }
+  if(!data.next||remaining.size===0)break;if(cursors.has(data.next))throw new Error('Conversation cursor repeated.');cursors.add(data.next);after=data.next;
+ }
+ return titles;
+}
+function TaskRow({api,employment,task,messageTitle,messageUnavailable}:{api:Api;employment:C.Employment;task:C.M03TaskSummary;messageTitle:string|undefined;messageUnavailable:boolean}){
  const base=`/organizations/${employment.organizationId}/employments/${employment.id}/tasks/${task.id}`;
- const detail=useQuery({queryKey:['ui02-title',base,task.pinId,task.eventId,employment.revision],queryFn:async({signal})=>{
+ const detail=useQuery({queryKey:['ui02-title',base,task.pinId,task.eventId,employment.revision],enabled:task.kind!=='message',queryFn:async({signal})=>{
   const result=await api(base,C.M03TaskDetail,{signal});
   if(result.id!==task.id||result.pinId!==task.pinId||result.eventId!==task.eventId||result.kind!==task.kind)throw new Error('Task response does not match the selected record.');
   return titleFor(result);
  },retry:false,staleTime:30000,refetchOnWindowFocus:false});
  // No raw deliverables, progress, payloads or credentials are retained by
  // this summary query: only its exact verified display title is returned.
- const title=(!detail.error&&detail.data)||kindLabels[task.kind];
- return <li><Link className="home-task" to={workRoute(employment,task.id)}><span className="task-copy"><strong className="task-title">{title}</strong><span className="task-meta">{taskLabels[task.state]}{task.cancelRequested&&task.state!=='cancelled'?' · Cancellation requested':''}{detail.error?' · Title unavailable':''}</span></span><time dateTime={task.updatedAt}>{formatDate(task.updatedAt)}</time><ArrowDownRight aria-hidden="true"/></Link></li>;
+ const title=task.kind==='message'?messageTitle||kindLabels.message:(!detail.error&&detail.data)||kindLabels[task.kind];const titleUnavailable=task.kind==='message'?messageUnavailable:!!detail.error;
+ return <li><Link className="home-task" to={workRoute(employment,task.id)}><span className="task-copy"><strong className="task-title">{title}</strong><span className="task-meta">{taskLabels[task.state]}{task.cancelRequested&&task.state!=='cancelled'?' · Cancellation requested':''}{titleUnavailable?' · Title unavailable':''}</span></span><time dateTime={task.updatedAt}>{formatDate(task.updatedAt)}</time><ArrowDownRight aria-hidden="true"/></Link></li>;
 }
-function GroupBand({api,employment,d,group}:{api:Api;employment:C.Employment;d:Dashboard;group:typeof groups[number]}){
+function GroupBand({api,employment,d,group,messageTitles,messagesResolved}:{api:Api;employment:C.Employment;d:Dashboard;group:typeof groups[number];messageTitles:Record<string,string>|undefined;messagesResolved:boolean}){
  const count=group.states.reduce((sum,state)=>sum+d.counts[state],0);
  const recent=group.states.flatMap(state=>d.tasks.filter(t=>t.state===state));
- const top=recent.slice(0,3);const Icon=group.id==='incomplete'?CircleAlert:group.id==='pending'?Clock3:CheckCircle2;
+ const top=topRows(d,group);const Icon=group.id==='incomplete'?CircleAlert:group.id==='pending'?Clock3:CheckCircle2;
  return <section className={`work-band band-${group.id}`} aria-label={group.label}><div className="band-header"><span className="band-icon"><Icon aria-hidden="true"/></span><div className="band-heading"><h3>{group.label}</h3>{group.id==='submitted'&&<p className="muted">Submitted, not independently verified.</p>}</div><strong className="band-count" aria-label={`${group.label}: ${count}`}>{count}</strong></div>
- {group.id!=='submitted'&&<>{top.length>0?<ul className="task-list">{top.map(t=><TaskRow key={t.id} api={api} employment={employment} task={t}/>)}</ul>:count>0?<p className="band-note">Earlier records are outside the recent work window.</p>:<p className="band-note">{group.id==='incomplete'?'No incomplete work.':'No pending work.'}</p>}{count>top.length&&<Link className="band-more" to={workRoute(employment)}>{count>recent.length?'View recent work':'View all recent work'} <ArrowRight aria-hidden="true"/></Link>}</>}
+ {group.id!=='submitted'&&<>{top.length>0?<ul className="task-list">{top.map(t=><TaskRow key={t.id} api={api} employment={employment} task={t} messageTitle={messageTitles?.[t.id]} messageUnavailable={messagesResolved&&!messageTitles?.[t.id]}/>)}</ul>:count>0?<p className="band-note">Earlier records are outside the recent work window.</p>:<p className="band-note">{group.id==='incomplete'?'No incomplete work.':'No pending work.'}</p>}{count>top.length&&<Link className="band-more" to={workRoute(employment)}>{count>recent.length?'View recent work':'View all recent work'} <ArrowRight aria-hidden="true"/></Link>}</>}
  </section>;
 }
 function WorkStatus({api,employment,d,refresh,refreshing}:{api:Api;employment:C.Employment;d:Dashboard;refresh:()=>void;refreshing:boolean}){
  const total=groups.reduce((n,g)=>n+g.states.reduce((m,s)=>m+d.counts[s],0),0);
- return <article className="panel overview-card work-status" aria-label="Selected employee work status"><div className="overview-heading"><div><h2>Work status</h2><p className="muted employee-scope">{employment.agentName}</p></div><button type="button" className="secondary icon-control" aria-label="Refresh work status" title="Refresh work status" aria-busy={refreshing} disabled={refreshing} onClick={refresh}><RefreshCw className={refreshing?'working-icon':undefined} aria-hidden="true"/></button></div>
+ const messageTasks=groups.filter(g=>g.id!=='submitted').flatMap(g=>topRows(d,g)).filter(t=>t.kind==='message');
+ const base=`/organizations/${employment.organizationId}/employments/${employment.id}`;
+ const messages=useQuery({queryKey:['ui02-original-messages',base,employment.revision,messageTasks.map(t=>[t.id,t.eventId,t.pinId])],enabled:messageTasks.length>0,queryFn:({signal})=>readMessageTitles(api,base,messageTasks,signal),retry:false,staleTime:30000,refetchOnWindowFocus:false});
+ const titles=!messages.error?messages.data:undefined;
+ const busy=refreshing||messages.isFetching;
+ function refreshOverview(){refresh();if(messageTasks.length>0)void messages.refetch();}
+ return <article className="panel overview-card work-status" aria-label="Selected employee work status"><div className="overview-heading"><div><h2>Work status</h2><p className="muted employee-scope">{employment.agentName}</p></div><button type="button" className="secondary icon-control" aria-label="Refresh work status" title="Refresh work status" aria-busy={busy} disabled={busy} onClick={refreshOverview}><RefreshCw className={busy?'working-icon':undefined} aria-hidden="true"/></button></div>
  <div className="work-status-meta"><span className={d.execution.runtimeAvailable?'runtime-chip runtime-available':'runtime-chip runtime-blocked'}><LockKeyhole aria-hidden="true"/>{d.execution.runtimeAvailable?'Runtime reported available':'Execution unavailable'}</span><span className="muted">{total.toLocaleString()} {total===1?'record':'records'}</span></div>
  <div className="work-distribution" aria-hidden="true">{total===0?<div className="distribution-empty"/>:groups.map(g=>{const value=g.states.reduce((n,s)=>n+d.counts[s],0);return value>0?<div key={g.id} className={`distribution-segment segment-${g.id}`} style={{flexGrow:value}}/>:null})}</div>
- <div className="work-bands">{groups.map(g=><GroupBand key={g.id} api={api} employment={employment} d={d} group={g}/>)}</div>
+ <div className="work-bands">{groups.map(g=><GroupBand key={g.id} api={api} employment={employment} d={d} group={g} messageTitles={titles} messagesResolved={messages.isError||messages.isSuccess}/>)}</div>
  {total>d.tasks.length&&<p className="work-window muted">Latest {d.tasks.length} of {total.toLocaleString()} records shown in work history.</p>}
  <div className="work-footer"><Link className="home-primary-link" to={workRoute(employment)}>View {total>d.tasks.length?'recent':'all'} work <ArrowRight aria-hidden="true"/></Link></div></article>;
 }
