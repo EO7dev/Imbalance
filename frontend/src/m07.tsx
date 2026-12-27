@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
-import {Link,useParams} from 'react-router-dom';
+import {Link,useParams,useSearchParams} from 'react-router-dom';
 import {z} from 'zod';
 import * as C from '@imbalance/contracts';
 import {listSchema,isDeterministicRejection} from './api';
@@ -62,8 +62,16 @@ export function EmployeeWorkspaceRoute({api,token}:{api:Api;token:string}){
 function ScopedWorkspace({api,token,orgId,employmentId}:{api:Api;token:string;orgId:string;employmentId:string}){
  const {online}=usePwaStatus();
  const path='/organizations/'+orgId;
- const org=useQuery({queryKey:['m07-owner',orgId],queryFn:({signal})=>api(path,C.Organization,{signal}),enabled:online,networkMode:'always',retry:false});
- const emps=useQuery({queryKey:['m07-employments',orgId],queryFn:({signal})=>api(path+'/employments',listSchema(C.Employment),{signal}),enabled:online&&!org.error&&org.data?.role==='owner',networkMode:'always',retry:false});
+ const org=useQuery({queryKey:['m07-owner',orgId],queryFn:async({signal})=>{const record=await api(path,C.Organization,{signal});if(record.id!==orgId)throw new Error('Workspace unavailable.');return record},enabled:online,networkMode:'always',retry:false});
+ const emps=useQuery({queryKey:['m07-employments',orgId,employmentId],queryFn:async({signal})=>{
+  let after:string|null=null;const cursors=new Set<string>();
+  for(let page=0;page<8;page++){
+   const result:{items:C.Employment[];next:string|null}=await api(path+'/employments'+(after?'?after='+encodeURIComponent(after):''),listSchema(C.Employment),{signal});
+   if(result.items.length>50||result.items.some(e=>e.organizationId!==orgId)||new Set(result.items.map(e=>e.id)).size!==result.items.length)throw new Error('Workspace unavailable.');
+   if(result.items.some(e=>e.id===employmentId)||!result.next)return result;
+   if(cursors.has(result.next))throw new Error('Workspace unavailable.');cursors.add(result.next);after=result.next;
+  }throw new Error('Workspace unavailable.');
+ },enabled:online&&!org.error&&org.data?.role==='owner',networkMode:'always',retry:false});
  const employment=!emps.error&&emps.data?.items.find(e=>e.id===employmentId&&e.organizationId===orgId);
  if(!online&&!employment)return <p role="alert" className="error">Offline. Workspace records are hidden; no requests can be submitted. Reconnect to review authoritative records.</p>;
  if(org.isPending||(!org.error&&org.data?.role==='owner'&&emps.isPending))return <p role="status">Checking workspace authority…</p>;
@@ -75,7 +83,8 @@ function EmployeeWorkspace({api,token,employment,organization}:{api:Api;token:st
  const orgId=employment.organizationId,base='/organizations/'+orgId+'/employments/'+employment.id;
  const [snapshotVerified,setSnapshotVerified]=useState(false);
  useEffect(()=>{if(!online)setSnapshotVerified(false);},[online]);
- const [tab,setTab]=useState<Tab>('Home'),[parent,setParent]=useState<Parent|null>(null),[draft,setDraft]=useState(''),[selected,setSelected]=useState<string|null>(null);
+ const [params]=useSearchParams();const workView=params.get('view')==='work';const parsedTask=C.Id.safeParse(params.get('task'));
+ const [tab,setTab]=useState<Tab>(workView?'Work':'Home'),[parent,setParent]=useState<Parent|null>(null),[draft,setDraft]=useState(''),[selected,setSelected]=useState<string|null>(workView&&parsedTask.success?parsedTask.data:null);
  const dashboard=useRead(api,base,'/workspace',C.M07Dashboard,online);
  const refetch=async(signal?:AbortSignal)=>{
   if(signal?.aborted)throw signal.reason;

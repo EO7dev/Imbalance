@@ -105,7 +105,10 @@ test('two employers share one agent identity, not authority or deployment state'
     await friend.getByLabel('Collaborator consent code',{exact:true}).fill(memberCodeValue!);
     await friend.getByRole('button',{name:'Grant access'}).click();
     await expect(member.getByRole('link',{name:`${nameB} member`})).toBeVisible({timeout:22000});
+    let memberWorkReads=0;member.on('request',request=>{if(new URL(request.url()).pathname.endsWith('/workspace'))memberWorkReads++;});
     await member.getByRole('link',{name:`${nameB} member`}).click();
+    await expect(member.getByRole('article',{name:'Selected employee work status'}).getByText('Work records are available to the organization owner.')).toBeVisible();
+    expect(memberWorkReads).toBe(0);
     await expect(employeePanel(member).getByText(agentName,{exact:true})).toBeVisible();
     await expect(employeePanel(member).getByRole('button',{name:'Terminate'})).toHaveCount(0);
     friend.once('dialog',dialog=>dialog.accept());

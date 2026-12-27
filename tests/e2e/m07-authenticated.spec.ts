@@ -39,12 +39,12 @@ async function fixture(){
  };
  const close=()=>Promise.all([app.end(),worker.end(),owner.end()]);
  try{
-  const key=randomUUID(),agentName='M07 evaluation fixture '+key.slice(0,8),orgName='M07 employer fixture '+key.slice(0,8);
+  const key=randomUUID(),agentName='Research Associate '+key.slice(0,8),orgName='Northstar Research '+key.slice(0,8);
   const agent=C.Id.parse(await exec('creator','SELECT imbalance.create_agent($1,$2) v',[agentName,randomUUID()]));
   const creator=C.Id.parse((await owner.query<Row>('SELECT creator_id FROM imbalance.agents WHERE id=$1',[agent])).rows[0]?.creator_id);
   const artifact=randomUUID(),build=randomUUID(),digest='f'.repeat(64),commit='a'.repeat(40),repository='fixture/m07-ui',repositoryId=Number.parseInt(key.replace(/-/g,'').slice(0,10),16)+1;
   const grants=['research.read'],budget={maxCostMicros:100000,maxTokens:10000,maxToolCalls:50,maxSeconds:300,maxComputeSeconds:1200,maxStorageBytes:100000};
-  const config={role:'Fixture',instructions:'Test M07 browser controls',responsibilities:['One'],procedures:['One'],capabilities:grants,limits:{maxTokens:10000,maxToolCalls:50,maxSeconds:300,maxCostMicros:100000}};
+  const config={role:'Growth & Research',instructions:'Test M07 browser controls',responsibilities:['One'],procedures:['One'],capabilities:grants,limits:{maxTokens:10000,maxToolCalls:50,maxSeconds:300,maxCostMicros:100000}};
   // M05/M06 already consumed four probes for this real synthetic creator in
   // the full regression database. M07's two independent viewport identities
   // can legitimately share the same creator-owned, currently validated fixture
@@ -95,6 +95,12 @@ async function fixture(){
   // The sandbox journal is synthetic, never an attested provider call. The
   // production worker functions still enforce exact evidence and terminal state.
   expect(await work('SELECT imbalance.m03_finish($1,$2,$3,$4::jsonb,$5::jsonb) v',[...run,'submitted',JSON.stringify(claim.reserved),JSON.stringify({sandboxId:'synthetic-m07-fixture',cleanupConfirmed:true,exitCode:0})])).toBe(true);
+  // Four real cancelled tasks exercise the UI02 three-row cap without
+  // leaving pending work that could interfere with the next fixture's claim.
+  for(const objective of ['Review research sources','Check the briefing outline','Prepare lead criteria','Inspect repository evidence']){
+   const cancelled=C.Id.parse(await exec('friend',"SELECT imbalance.m03_enqueue($1,$2,$3,$4,'assignment',$5::jsonb) v",[org,employment,pin,randomUUID(),JSON.stringify({objective,acceptanceCriteria:['Fixture only'],payload:{}})]));
+   expect(await exec('friend','SELECT imbalance.m03_cancel($1,$2,$3) v',[org,employment,cancelled])).toBe(true);
+  }
   return {org,orgName,otherOrg,otherOrgName,otherEmployment,agent,agentName,employment,pin,version,artifact,task,runId:claim.runId,deliverableDigest,evidence,close};
  }catch(e){await close();throw e}
 }
@@ -112,7 +118,37 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   const otherToken=(await otherMe).headers()['authorization'],creatorToken=(await creatorMe).headers()['authorization'];if(!otherToken||!creatorToken)throw new Error('Missing authenticated identities');
   // Capture authentication from the actual application requests, never invent a token.
   const current=employer.waitForRequest(r=>new URL(r.url()).pathname===base+'/workspace');
-  await openOrg(employer,f.orgName);await employer.getByRole('link',{name:'Open employee workspace',exact:true}).click();
+  await openOrg(employer,f.orgName);
+  const overview=employer.getByRole('article',{name:'Selected employee work status'});
+  const tree=employer.getByRole('article',{name:'Organization structure'});
+  await expect(tree.getByRole('button',{name:new RegExp(f.agentName)})).toHaveAttribute('aria-pressed','true');
+  await expect(tree.getByText('Active employment',{exact:true})).toBeVisible();
+  await expect(overview.getByLabel('Completed execution: 1')).toBeVisible();
+  await expect(overview.getByLabel('Incomplete: 4')).toBeVisible();
+  const incomplete=overview.getByRole('region',{name:'Incomplete',exact:true});
+  await expect(incomplete.locator('.task-list li')).toHaveCount(3);
+  await expect(incomplete.getByRole('link',{name:'View all recent work'})).toBeVisible();
+  await expect(overview.getByText('Submitted, not independently verified.',{exact:true})).toBeVisible();
+  await expect(overview.getByText('Execution unavailable',{exact:true})).toBeVisible();
+  const node=tree.getByRole('button',{name:new RegExp(f.agentName)});await layout(employer,node);
+  await node.focus();await expect(node).toBeFocused();await node.press('Enter');await expect(node).toHaveAttribute('aria-pressed','true');
+  await employer.evaluate(()=>document.documentElement.style.fontSize='200%');
+  await expect.poll(()=>employer.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBe(0);
+  await employer.evaluate(()=>document.documentElement.style.removeProperty('font-size'));
+  // A returned dashboard for another employment must be hidden even though it
+  // otherwise has a valid shape. The genuine scoped API response is modified
+  // only in the browser transport for this adversarial check.
+  await employer.route('**'+base+'/workspace',async r=>{const real=await r.fetch();expect(real.ok()).toBe(true);const original=C.M07Dashboard.parse(await real.json());await r.fulfill({response:real,json:{...original,employmentId:f.otherEmployment}})}, {times:1});
+  await overview.getByRole('button',{name:'Refresh work status'}).click();
+  await expect(overview.getByText('Work status could not be refreshed.')).toBeVisible();
+  await expect(overview.getByLabel('Completed execution: 1')).toHaveCount(0);
+  await overview.getByRole('button',{name:'Refresh work status'}).click();
+  await expect(overview.getByLabel('Completed execution: 1')).toBeVisible();
+  await contexts[0]!.setOffline(true);
+  await expect(employer.getByText('Offline. Workspace records are hidden until you reconnect.')).toBeVisible();
+  await expect(tree).toHaveCount(0);await expect(overview).toHaveCount(0);
+  await contexts[0]!.setOffline(false);await expect(overview.getByLabel('Completed execution: 1')).toBeVisible();
+  await employer.getByRole('link',{name:'Open employee workspace',exact:true}).click();
   const token=(await current).headers()['authorization'];if(!token)throw new Error('Missing bearer authorization');
   await expect(employer.getByText('Runtime unavailable',{exact:true})).toBeVisible();
   await expect(employer.getByRole('status',{name:'Live synchronization'})).toHaveText('connected');
@@ -167,7 +203,15 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await expect(employer.getByLabel('Time zone',{exact:true})).toHaveValue('Africa/Lagos');
   const mark=employer.getByRole('button',{name:'Mark displayed notifications read'});await expect(mark).toBeEnabled();await mark.click();
   await expect(employer.getByText('0 unread',{exact:true})).toBeVisible();
-  await employer.getByRole('button',{name:'Work',exact:true}).click();
+  await employer.getByRole('link',{name:'← '+f.orgName,exact:true}).click();
+  await expect(overview.getByLabel('Pending: 1')).toBeVisible();
+  const pendingTask=overview.getByRole('link',{name:/Please clarify the submitted evidence/});
+  await expect(pendingTask).toBeVisible();
+  if(process.env.UI02_PREVIEW==='1')await employer.locator('.organization-overview').screenshot({path:testInfo.outputPath('ui02-pending.png')});
+  await pendingTask.click();
+  await expect(employer.getByRole('button',{name:'Work',exact:true})).toHaveAttribute('aria-current','page');
+  await expect(employer.getByRole('heading',{name:'Task evidence',exact:true})).toBeVisible();
+  await expect(employer.getByRole('status',{name:'Live synchronization'})).toHaveText('connected');
   const work=employer.locator('.m02-card').filter({hasText:'message · Queued — not executed'});
   await expect(work).toHaveCount(1);
   employer.once('dialog',d=>void d.accept());await work.getByRole('button',{name:'Cancel work'}).click();
@@ -210,5 +254,11 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await expect(employer.getByRole('status',{name:'Live synchronization'})).toHaveText('connected');
   await employer.getByRole('button',{name:'Chat',exact:true}).click();
   await expect(employer.getByText('Please clarify the submitted evidence.',{exact:true})).toHaveCount(1);
+  await employer.getByRole('link',{name:'← '+f.orgName,exact:true}).click();
+  await expect(overview.getByLabel('Incomplete: 5')).toBeVisible();
+  await expect(overview.getByLabel('Pending: 0')).toBeVisible();
+  await expect(overview.getByLabel('Completed execution: 1')).toBeVisible();
+  await expect(overview.getByRole('link',{name:/Please clarify the submitted evidence/})).toBeVisible();
+  if(process.env.UI02_PREVIEW==='1')await employer.locator('.organization-overview').screenshot({path:testInfo.outputPath('ui02-incomplete.png')});
  }finally{await Promise.all(contexts.map(c=>c.close()));await f.close();}
 });
