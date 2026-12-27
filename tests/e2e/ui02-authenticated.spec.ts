@@ -24,11 +24,13 @@ test('UI02 named employee and compact spatial status rows and direct detail link
   expect(tones).toEqual([surface,surface,surface]);
   for(const category of [incomplete,pending,completed]){
    await expect(category).toHaveCSS('border-bottom-width','0px');
-   await expect(category.locator('.band-count')).toHaveCSS('border-top-width','0px');
+   await expect(category.locator('.band-count')).toHaveCSS('border-top-width','1px');
+   await expect(category.locator('.band-count')).toHaveCSS('border-top-left-radius','50%');
    await expect(category.locator('.task-list li').first()).toHaveCSS('border-bottom-width','0px');
-   const geometry=await category.evaluate(el=>{const header=el.querySelector('.band-header')!.getBoundingClientRect(),list=el.querySelector('.task-list')!.getBoundingClientRect(),count=el.querySelector('.band-count')!,heading=el.querySelector('h3')!,row=el.querySelector('.home-task')!,title=row.querySelector('.task-title')!.getBoundingClientRect(),status=row.querySelector('.task-meta')!.getBoundingClientRect(),link=row.querySelector('.task-detail-link')!.getBoundingClientRect(),date=row.querySelector('time')!.getBoundingClientRect();return {stacked:list.top>=header.bottom,aligned:list.left===header.left,ratio:parseFloat(getComputedStyle(count).fontSize)/parseFloat(getComputedStyle(heading).fontSize),firstLine:Math.abs(title.top-status.top)<8&&Math.abs(status.top-link.top)<8&&title.right<=status.left&&status.right<=link.left,onlyDateBelow:date.top>=Math.max(title.bottom,status.bottom,link.bottom)}});
+   const geometry=await category.evaluate(el=>{const header=el.querySelector('.band-header')!.getBoundingClientRect(),list=el.querySelector('.task-list')!.getBoundingClientRect(),count=el.querySelector('.band-count')!,heading=el.querySelector('h3')!,row=el.querySelector('.home-task')!,title=row.querySelector('.task-title')!.getBoundingClientRect(),status=row.querySelector('.task-meta')!.getBoundingClientRect(),link=row.querySelector('.task-detail-link')!.getBoundingClientRect(),date=row.querySelector('time')!.getBoundingClientRect();return {stacked:list.top>=header.bottom,aligned:list.left===header.left,ratio:parseFloat(getComputedStyle(count).fontSize)/parseFloat(getComputedStyle(heading).fontSize),circle:Math.abs(count.getBoundingClientRect().width-count.getBoundingClientRect().height)<1,right:count.getBoundingClientRect().left>=heading.getBoundingClientRect().right,firstLine:Math.abs(title.top-status.top)<8&&Math.abs(status.top-link.top)<8&&title.right<=status.left&&status.right<=link.left,onlyDateBelow:date.top>=Math.max(title.bottom,status.bottom,link.bottom)}});
    expect(geometry.stacked&&geometry.aligned).toBe(true);
    expect(geometry.ratio).toBeLessThan(1);
+   expect(geometry.circle&&geometry.right).toBe(true);
    expect(geometry.firstLine&&geometry.onlyDateBelow).toBe(true);
   }
   expect(await overview.locator('.work-bands').evaluate(el=>parseFloat(getComputedStyle(el).rowGap))).toBeGreaterThanOrEqual(32);
