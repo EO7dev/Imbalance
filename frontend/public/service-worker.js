@@ -8,14 +8,14 @@ const OFFLINE_HTML = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#111114">
+<meta name="theme-color" content="#f3f4f6">
 <title>Imbalance — Offline</title>
 <style>
-body{margin:0;background:#111114;color:#e9e9ed;font-family:system-ui,sans-serif;line-height:1.5}
+body{margin:0;background:#f3f4f6;color:#22252d;font-family:system-ui,sans-serif;line-height:1.5}
 main{max-width:32rem;margin:auto;padding:clamp(2rem,12vh,7rem) 1.5rem}
 h1{font-size:clamp(1.75rem,7vw,2.5rem);line-height:1.15}
-.brand{font-weight:750;font-size:1.2rem}.brand span{color:#9ea4ff}
-p{color:#b7b7c1}a{display:inline-flex;align-items:center;min-height:44px;padding:0 1rem;background:#a9adff;color:#13131b;border-radius:.5rem;text-decoration:none;font-weight:650}a:focus-visible{outline:2px solid #b5b9ff;outline-offset:4px}
+.brand{font-weight:750;font-size:1.2rem}.brand span{color:#5759aa}
+p{color:#515766}a{display:inline-flex;align-items:center;min-height:44px;padding:0 1rem;background:#41458d;color:#fff;border-radius:.5rem;text-decoration:none;font-weight:650}a:focus-visible{outline:2px solid #41458d;outline-offset:4px}
 </style>
 </head>
 <body><main>

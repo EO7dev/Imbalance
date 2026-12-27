@@ -177,14 +177,68 @@ test('lost creation response locks the exact command until real backend reconcil
   await input.fill(name);
   await page.getByRole('button',{name:'Create',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('Outcome unknown.');
+  await expect(page.getByRole('status').filter({hasText:'Created.'})).toHaveCount(0);
   expect(committedStatus).toBe(200);
   await expect(input).toBeDisabled();
   await expect(input).toHaveValue(name);
   await expect(page.getByRole('button',{name:'Reconcile same request'})).toBeEnabled();
   await page.getByRole('button',{name:'Reconcile same request'}).click();
+  await expect(page.getByRole('status').filter({hasText:'Created.'})).toBeVisible();
   await expect(input).toBeEnabled();
   await expect(input).toHaveValue('');
   await expect(page.getByRole('link',{name:name+' owner'})).toHaveCount(1);
   expect(seen).toHaveLength(2);expect(seen[0]?.key).toMatch(/^[a-f0-9-]{36}$/i);expect(seen[1]).toEqual(seen[0]);
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('UI01 navigates the workstation with visible focus and acknowledges a real create',async({page})=>{
+ await login(page,'creator');
+ const organizations=page.getByRole('link',{name:'Organizations',exact:true});
+ const studio=page.getByRole('link',{name:'Studio',exact:true});
+ await expect(organizations).toHaveAttribute('aria-current','page');
+ await expect(studio).not.toHaveAttribute('aria-current','page');
+ await studio.focus();await expect(studio).toBeFocused();
+ expect(await studio.evaluate(el=>getComputedStyle(el).outlineStyle)).not.toBe('none');
+ await page.keyboard.press('Enter');await expect(page.getByRole('heading',{name:'Studio',exact:true})).toBeVisible();
+ await expect(studio).toHaveAttribute('aria-current','page');await organizations.click();
+ const name=`UI01 ${randomUUID().slice(0,8)}`;
+ await page.getByLabel('Organization name').fill(name);
+ await page.getByRole('button',{name:'Create',exact:true}).click();
+ await expect(page.getByRole('status').filter({hasText:'Created.'})).toBeVisible();
+ const card=page.getByRole('link',{name:`${name} owner`,exact:true});await expect(card).toBeVisible();
+ await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBe(0);
+ await page.evaluate(()=>document.documentElement.style.removeProperty('font-size'));
+ await card.click();await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
+ await expect(organizations).toHaveAttribute('aria-current','page');
+ await assertLayout(page,page.getByRole('button',{name:'Generate employment consent'}));
+});
+
+test('UI01 substituted creation acknowledgement cannot produce success feedback',async({page})=>{
+ await login(page,'creator');
+ for(const target of ['organizations','agents'] as const){
+  if(target==='agents'){await page.getByRole('link',{name:'Studio',exact:true}).click();}
+  const name=`UI01 acknowledgement ${target==='organizations'?'scope':'identity'} ${randomUUID().slice(0,8)}`;
+  const input=page.getByLabel(target==='organizations'?'Organization name':'Agent name');
+  const calls:{key:string|undefined;body:string|null}[]=[];
+  const pattern=`**/api/v1/${target}`;
+  await page.route(pattern,async route=>{
+   if(route.request().method()!=='POST')return route.continue();
+   calls.push({key:route.request().headers()['idempotency-key'],body:route.request().postData()});
+   if(calls.length!==1)return route.continue();
+   const response=await route.fetch();expect(response.status()).toBe(200);
+   // The real backend committed. Substitute only the browser acknowledgement,
+   // so a mismatched but otherwise well-formed response can never show success.
+   const actual:unknown=await response.json();if(typeof actual!=='object'||actual===null)throw new Error('Malformed creation response');
+   await route.fulfill({response,json:{...actual,name:'Substituted record'}});
+  });
+  await input.fill(name);await page.getByRole('button',{name:'Create',exact:true}).click();
+  await expect(page.getByRole('alert')).toContainText('Outcome unknown.');
+  await expect(page.getByRole('status').filter({hasText:'Created.'})).toHaveCount(0);
+  await expect(input).toBeDisabled();await expect(input).toHaveValue(name);
+  await page.getByRole('button',{name:'Reconcile same request'}).click();
+  await expect(page.getByRole('status').filter({hasText:'Created.'})).toBeVisible();
+  expect(calls).toHaveLength(2);expect(calls[0]?.key).toMatch(/^[a-f0-9-]{36}$/i);expect(calls[1]).toEqual(calls[0]);
+  await page.unroute(pattern);
+ }
 });
