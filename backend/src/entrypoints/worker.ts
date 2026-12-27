@@ -50,14 +50,25 @@ export async function startWorker(sdk:{SDK:PinnedE2BConstructor;isNotFound:(erro
    vault:createCredentialVault(required('M02_WRAP_KEYS'),required('M02_ACTIVE_WRAP_KEY')),
    gateway:createOpenRouterGateway(required('M02_OPENROUTER_ROUTES'),fetch,10000)
   });
-  while(!stop.signal.aborted){
+  async function beat(){
+   const result=await pool.query<{ok:boolean}>('SELECT imbalance.p06_heartbeat($1) AS ok',[release.digest]);
+   if(result.rows[0]?.ok!==true)throw Error('Release expired');
+  }
+  await beat();
+  let beating=false;
+  const pulse=setInterval(()=>{
+   if(beating)return;
+   beating=true;
+   void beat().catch(()=>{process.exitCode=1;stop.abort();}).finally(()=>{beating=false;});
+  },10000);
+  try{while(!stop.signal.aborted){
    await authorized();
    await store.recover();
    await store.tick();
    const result=await runOne({store,provider,signal:stop.signal,finalUsage:async binding=>
     usageReceipt(await readEvidence(join(directory,binding.runId+'.json')),evidenceKey,binding)});
    if(result==='idle')await new Promise<void>(resolve=>setTimeout(resolve,1000));
-  }
+  }}finally{clearInterval(pulse);}
  }finally{process.removeListener('SIGINT',shutdown);process.removeListener('SIGTERM',shutdown);await pool.end()}
 }
 // Owner-approved exact E2B SDK composition. Only SDK-typed not-found

@@ -165,11 +165,28 @@ function FeedbackPanel({api,base,employment}:{api:Api;base:string;employment:C.E
  <h4>Employer assessment history</h4>{records?.length===0&&<p className="muted">No employer feedback records.</p>}{records?.map(r=><article className="m02-card" key={r.id} aria-label={'Feedback '+r.id}><strong>{decisions[r.decision]} · revision {r.revision}</strong><p className="break muted">Run <code>{r.runId}</code> · ordinal {r.ordinal}<br/>Digest <code>{r.digest}</code></p><p className="muted">Recorded {date(r.createdAt)}. Employer assessment, not independently verified credit.</p></article>)}
  </div>
 }
+function ReleaseApproval({api,base,employment,profile}:{api:Api;base:string;employment:C.Employment;profile:Profile}){
+ const execution=useRead(api,base+'/execution',C.M03Execution);
+ const command=useCommand(async()=>{await execution.refetch({throwOnError:true});},()=>{});
+ const pin=execution.data?.pin;
+ if(execution.error||!pin)return <p>Confirm the deployment and execution pin before choosing a certificate.</p>;
+ const choices=profile.certifications.filter(c=>c.status==='valid'&&profile.evaluations.some(e=>e.id===c.evaluationId&&e.candidate.versionId===pin.versionId&&e.candidate.artifactId===pin.artifactId&&e.candidate.snapshotId===null));
+ return <><p>Review the current pin. For rollback, prepare the previous version as a new pin first.</p>
+ <p className="break">Version {pin.versionId} · Artifact {pin.artifactDigest}</p>
+ {!choices.length&&<p>No current certificate matches this pin.</p>}
+ {choices.map(c=><button key={c.id} disabled={command.disabled||execution.isFetching} onClick={()=>{
+  if(!window.confirm('Approve this certificate for the displayed pin?'))return;
+  const body=C.M06UpgradeIntent.parse({candidate:{versionId:pin.versionId,artifactId:pin.artifactId,snapshotId:null},certificateId:c.id,expectedPinId:pin.id,expectedEmploymentRevision:employment.revision});
+  void command.run(key=>api(base+'/upgrade',C.P05Choice,{key,method:'POST',body}),r=>{
+   if(r.pinId!==pin.id||r.certificateId!==c.id)throw Error('Release mismatch');
+  },'Certificate bound to the reviewed pin.');
+ }}>Approve certificate {c.id}</button>)}<CommandState command={command}/></>;
+}
 function EmployerPanel({api,employment}:{api:Api;employment:C.Employment}){
  const base=`/organizations/${employment.organizationId}/employments/${employment.id}`;const q=useRead(api,base+'/trust',C.M06Profile);
  const data=q.error?undefined:q.data;
  return <div aria-label="Employee competency profile"><h3>Employee competency and career record</h3><ReadState queries={[q]} refresh={()=>void q.refetch()}/>{data&&!validProfile(data,employment.agentId)&&<p role="alert" className="error">Unexpected agent evaluation scope. Profile hidden.</p>}{data&&validProfile(data,employment.agentId)&&<TrustProfile data={data}/>}
- <h4>Certified upgrade and rollback</h4><p className="error">Certified upgrade and rollback unavailable until live independent certification is verified. Existing development pins remain unchanged.</p><button type="button" disabled>Approve certified release</button>
+ <h4>Certified upgrade and rollback</h4>{data?.liveVerificationAvailable&&validProfile(data,employment.agentId)?<ReleaseApproval api={api} base={base} employment={employment} profile={data}/>:<><p className="error">Certified upgrade and rollback unavailable until live independent certification is verified. Existing development pins remain unchanged.</p><button type="button" disabled>Approve certified release</button></>}
  <Section title="Review deliverables and feedback"><FeedbackPanel api={api} base={base} employment={employment}/></Section></div>
 }
 export function EmploymentTrust({api,employment}:{api:Api;employment:C.Employment}){return <Section title="Review employee trust profile"><EmployerPanel api={api} employment={employment}/></Section>}

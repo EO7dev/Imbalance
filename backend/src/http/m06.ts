@@ -17,7 +17,8 @@ export function registerM06(app:FastifyInstance,actor:Actor){
  app.get(emp+'/trust',req=>actor(req,async q=>{const p=parse(Employment,req.params);return one(C.M06Profile,await q(sql`SELECT imbalance.m06_employer_profile(${p.orgId}::uuid,${p.employmentId}::uuid) AS result`));}));
  app.get(emp+'/feedback',req=>actor(req,async q=>{const p=parse(Employment,req.params);return C.M06FeedbackList.parse({items:(await q(sql`SELECT imbalance.m06_feedback_list(${p.orgId}::uuid,${p.employmentId}::uuid) AS result`)).map(r=>r.result)});}));
  app.post(emp+'/feedback',req=>actor(req,async q=>{const p=parse(Employment,req.params),b=parse(C.M06FeedbackInput,req.body);return one(C.M06Feedback,await q(sql`SELECT imbalance.m06_feedback(${p.orgId}::uuid,${p.employmentId}::uuid,${key(req)}::uuid,${JSON.stringify(b)}::jsonb) AS result`));}));
- // Live upgrade execution is deliberately unavailable until independently verified
- // certification and runtime exist. Never present an acknowledged but inert upgrade as success.
- app.post(emp+'/upgrade',req=>actor(req,async q=>{const p=parse(Employment,req.params),b=parse(C.M06UpgradeIntent,req.body);await q(sql`SELECT imbalance.m06_upgrade(${p.orgId}::uuid,${p.employmentId}::uuid,${key(req)}::uuid,${JSON.stringify(b)}::jsonb)`);throw new Fault('UNAVAILABLE');}));
+ app.post(emp+'/upgrade',req=>actor(req,async q=>{
+  const p=parse(Employment,req.params),b=parse(C.M06UpgradeIntent,req.body);
+  return one(C.P05Choice,await q(sql`SELECT imbalance.m06_upgrade(${p.orgId}::uuid,${p.employmentId}::uuid,${key(req)}::uuid,${JSON.stringify(b)}::jsonb) AS result`));
+ }));
 }

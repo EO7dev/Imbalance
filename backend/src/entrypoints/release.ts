@@ -15,7 +15,7 @@ async function release(){
    SELECT $1,to_timestamp($2::bigint/1000.0)
    WHERE NOT EXISTS(SELECT 1 FROM imbalance.m03_runs WHERE state IN ('running','reconciliation_required'))
    AND NOT EXISTS(SELECT 1 FROM imbalance.p06_release WHERE expires_at>=to_timestamp($2::bigint/1000.0))
-   ON CONFLICT(singleton) DO UPDATE SET digest=excluded.digest,expires_at=excluded.expires_at,revoked=false`,[r.digest,r.expiresAt]);
+   ON CONFLICT(singleton) DO UPDATE SET digest=excluded.digest,expires_at=excluded.expires_at,revoked=false,worker_seen=NULL`,[r.digest,r.expiresAt]);
   if(result.rowCount!==1)throw Error();
   await client.query('COMMIT');
   console.log('Registered release '+r.digest);

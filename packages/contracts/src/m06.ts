@@ -32,3 +32,5 @@ export const M06Profile=z.strictObject({evaluations:z.array(M06Evaluation).max(1
  v.certifications.length===0&&Object.values(v.career).every(n=>n===0),{message:'Inconsistent independent verification evidence'});
 export const M06FeedbackList=z.strictObject({items:z.array(M06Feedback).max(256)});
 export const M06UpgradeIntent=z.strictObject({candidate:M06Candidate,certificateId:Id,expectedPinId:Id,expectedEmploymentRevision:z.number().int().min(1).max(2147483647)});
+
+export const P05Choice=z.strictObject({pinId:Id,certificateId:Id});
