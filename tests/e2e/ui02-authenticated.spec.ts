@@ -19,6 +19,9 @@ test('UI02 named employee and compact spatial status rows and direct detail link
   await expect(pending.getByText('1 of 9 tasks pending',{exact:true})).toBeVisible();
   await expect(completed.getByText('1 of 9 tasks completed',{exact:true})).toBeVisible();
   expect(await completed.locator('.band-count').evaluate(el=>getComputedStyle(el).color)).toBe('rgb(34, 102, 69)');
+  await expect(incomplete.locator('.band-icon')).toHaveCSS('color','rgb(150, 45, 50)');
+  await expect(pending.locator('.band-icon')).toHaveCSS('color','rgb(168, 117, 0)');
+  await expect(completed.locator('.band-icon')).toHaveCSS('color','rgb(34, 102, 69)');
   const surface=await overview.evaluate(el=>getComputedStyle(el).backgroundColor);
   const tones=await Promise.all([incomplete,pending,completed].map(el=>el.evaluate(e=>getComputedStyle(e).backgroundColor)));
   expect(tones).toEqual([surface,surface,surface]);
@@ -27,8 +30,10 @@ test('UI02 named employee and compact spatial status rows and direct detail link
    await expect(category.locator('.band-count')).toHaveCSS('border-top-width','0px');
    await expect(category.locator('.band-count')).toHaveCSS('text-align','right');
    await expect(category.locator('.task-list li').first()).toHaveCSS('border-bottom-width','0px');
-   const geometry=await category.evaluate(el=>{const header=el.querySelector('.band-header')!.getBoundingClientRect(),list=el.querySelector('.task-list')!.getBoundingClientRect(),count=el.querySelector('.band-count')!,heading=el.querySelector('h3')!,row=el.querySelector('.home-task')!,title=row.querySelector('.task-title')!.getBoundingClientRect(),status=row.querySelector('.task-meta')!.getBoundingClientRect(),link=row.querySelector('.task-detail-link')!.getBoundingClientRect(),date=row.querySelector('time')!.getBoundingClientRect();return {stacked:list.top>=header.bottom,aligned:list.left===header.left,ratio:parseFloat(getComputedStyle(count).fontSize)/parseFloat(getComputedStyle(heading).fontSize),right:count.getBoundingClientRect().left>=heading.getBoundingClientRect().right,firstLine:Math.abs(title.top-status.top)<8&&Math.abs(status.top-link.top)<8&&title.right<=status.left&&status.right<=link.left,onlyDateBelow:date.top>=Math.max(title.bottom,status.bottom,link.bottom)}});
-   expect(geometry.stacked&&geometry.aligned).toBe(true);
+   const geometry=await category.evaluate(el=>{const header=el.querySelector('.band-header')!.getBoundingClientRect(),list=el.querySelector('.task-list')!.getBoundingClientRect(),count=el.querySelector('.band-count')!,heading=el.querySelector('h3')!,row=el.querySelector('.home-task')!,title=row.querySelector('.task-title')!.getBoundingClientRect(),status=row.querySelector('.task-meta')!.getBoundingClientRect(),link=row.querySelector('.task-detail-link')!.getBoundingClientRect(),date=row.querySelector('time')!.getBoundingClientRect();return {stacked:list.top>=header.bottom,indent:title.left-heading.getBoundingClientRect().left,dateAligned:Math.abs(title.left-date.left)<1,ratio:parseFloat(getComputedStyle(count).fontSize)/parseFloat(getComputedStyle(heading).fontSize),right:count.getBoundingClientRect().left>=heading.getBoundingClientRect().right,firstLine:Math.abs(title.top-status.top)<8&&Math.abs(status.top-link.top)<8&&title.right<=status.left&&status.right<=link.left,onlyDateBelow:date.top>=Math.max(title.bottom,status.bottom,link.bottom)}});
+   expect(geometry.stacked&&geometry.dateAligned).toBe(true);
+   expect(geometry.indent).toBeGreaterThan(4);
+   expect(geometry.indent).toBeLessThan(13);
    expect(geometry.ratio).toBeLessThan(1);
    expect(geometry.right).toBe(true);
    expect(geometry.firstLine&&geometry.onlyDateBelow).toBe(true);
