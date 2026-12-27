@@ -1,8 +1,9 @@
-import {parseM03Frame,encodeM03Frame,M03AgentFrame,M03Response,M03Checkpoint,M03Receipt,M03_MAX_REQUESTS,M04OperationEnvelope,M04OperationRegistry,M04DiscoveryResult,M04EffectResult,M03Json,m04ResultMatchesRequest,M05RetrievalResult,M05ProposalReceipt,m05RetrievalMatchesRequest} from '@imbalance/contracts';
+import {M03ModelRequest,M03ModelResult,parseM03Frame,encodeM03Frame,M03AgentFrame,M03Response,M03Checkpoint,M03Receipt,M03_MAX_REQUESTS,M04OperationEnvelope,M04OperationRegistry,M04DiscoveryResult,M04EffectResult,M03Json,m04ResultMatchesRequest,M05RetrievalResult,M05ProposalReceipt,m05RetrievalMatchesRequest} from '@imbalance/contracts';
 import type {M03RuntimeError,M03CheckpointWrite,M03Deliverable,ToolId,M04OperationEnvelope as ManagedEnvelope,M05Retrieve,M05LessonProposal} from '@imbalance/contracts';
 
 export type Fence={runId:string;fence:string};
 export interface RuntimeGatewayStore {
+ model?(scope:Fence,ordinal:number,input:M03ModelRequest,signal:AbortSignal):Promise<M03ModelResult>;
  current(scope:Fence):Promise<boolean>;
  checkpointRead(scope:Fence,key:string):Promise<unknown>;
  checkpointWrite(scope:Fence,write:M03CheckpointWrite,format:string):Promise<unknown>;
@@ -22,7 +23,7 @@ export interface GatewayOptions {
 /** A bridge is minted by the worker for one trusted sandbox and fence. It
  * never takes an actor, employment, run, token, URL or org from sandbox output.
  * A valid frame is only a proposal; all state writes enforce authority in SQL.
- * M03 has no verified external tool or model adapter, so it fails closed. */
+ * Absent adapters fail closed. */
 export function createRuntimeGateway(options:GatewayOptions) {
  const {scope,store,signal}=options;
  const grants=new Set(options.grants);
@@ -102,9 +103,12 @@ export function createRuntimeGateway(options:GatewayOptions) {
       currentDeadline();
       return response(M03Json.parse(receipt));
      }
-     case 'model.request':
-      // M02 only supports an inert preflight probe, NOT billable model work.
-      return refusal('UNAVAILABLE');
+     case 'model.request': {
+      if(!store.model)return refusal('UNAVAILABLE');
+      const result=M03ModelResult.parse(await store.model(scope,ordinal,frame.input,signal));
+      await current();
+      return response(M03Json.parse(result));
+     }
     }
    }catch(e){
     if(e instanceof RuntimeFault){if(e.code==='UNKNOWN_OUTCOME')poisoned=true;return refusal(e.code);}
