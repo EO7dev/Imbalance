@@ -15,12 +15,12 @@ export function verified<T>(schema:z.ZodType<T>,raw:unknown,pem:string):T{
   !verify(null,Buffer.from(signed.payload),key,signature))throw Error('Invalid operator signature');
  return schema.parse(JSON.parse(signed.payload));
 }
-export async function readEvidence(path:string):Promise<unknown>{
+export async function readEvidence(path:string,limit=32768):Promise<unknown>{
  const file=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
  try{
   const stat=await file.stat();
-  if(!stat.isFile()||stat.size>32768)throw Error('Unbounded evidence');
-  const buf=Buffer.alloc(32769);
+  if(!stat.isFile()||stat.size>limit)throw Error('Unbounded evidence');
+  const buf=Buffer.alloc(stat.size+1);
   const {bytesRead}=await file.read(buf);
   if(bytesRead!==stat.size)throw Error('Incomplete evidence');
   return JSON.parse(buf.subarray(0,bytesRead).toString('utf8'));

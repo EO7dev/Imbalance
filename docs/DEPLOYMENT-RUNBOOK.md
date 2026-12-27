@@ -1,6 +1,6 @@
 # Imbalance invite-only MVP operations
 
-**Release status: blocked.** Development deployments can exercise authentication and restricted database workflows. Do not onboard actual employer data, enable workers, or advertise executable employment until independent live evidence exists. The current worker calls the M06 release gate before reading its provider configuration; the gate intentionally refuses execution.
+**Release status is blocked pending independent live evidence.** Follow [production enablement](PRODUCTION.md) for the signed release procedure. The API and worker reject an absent or mismatched release. The development database cannot be used to start the production worker. Never use real employer data in local tests.
 
 ## Preflight and rollout
 

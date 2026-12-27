@@ -1,3 +1,4 @@
+import {operatorTrial} from '../infrastructure/trials.js';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {providerClearance,readEvidence,usageReceipt} from '../infrastructure/attestations.js';
@@ -74,11 +75,22 @@ export async function startWorker(sdk:{SDK:PinnedE2BConstructor;isNotFound:(erro
 // Owner-approved exact E2B SDK composition. Only SDK-typed not-found
 // and command exits classify provider outcomes; network errors are uncertain.
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
- void startWorker({
+ const sdk:Parameters<typeof startWorker>[0]={
   SDK:E2B,
   isNotFound:error=>error instanceof SandboxNotFoundError,
   exitCode:error=>error instanceof CommandExitError?error.exitCode:undefined
- }).catch(()=>{
+ };
+ async function main(){
+  if(process.argv[2]!=='trial')return startWorker(sdk);
+  // Non-employment trials have separate E2B identity and attestation keys.
+  const stop=new AbortController();
+  process.once('SIGINT',()=>stop.abort());process.once('SIGTERM',()=>stop.abort());
+  const provider=createE2BProvider({...sdk,apiKey:Config.shape.apiKey.parse(process.env.P02_TRIAL_API_KEY),
+   publicKeyPem:Config.shape.publicKeyPem.parse(process.env.P02_TRIAL_POLICY_KEY),
+   attestation:Config.shape.attestation.parse(JSON.parse(process.env.P02_TRIAL_POLICY??'null'))});
+  await operatorTrial(provider,stop.signal);
+ }
+ void main().catch(()=>{
   console.error('Worker blocked: independent certification, provider readiness, or durable execution could not be verified.');
   process.exitCode=1;
  });

@@ -208,3 +208,19 @@ test('P02 clean completion requires a final bound receipt within every reserved 
   assert.ok(f.calls.includes(mode==='valid'?'finish:submitted:false:true':'finish:reconciliation_required:true:true'));
  }
 });
+
+import {runTrial} from '../src/modules/execution/index.js';
+test('P02 isolated trials enforce authority before provisioning and withhold uncertain results',async()=>{
+ const ticket={kind:'evaluation' as const,runId:scope.runId,artifactDigest:registration.artifactDigest,policyDigest:'d'.repeat(64),
+  assignment:{eventId:uuid(),taskId:uuid(),kind:'assignment' as const,objective:'check',acceptanceCriteria:['one'],payload:null},
+  deadlineAt:Date.now()+30000,maxComputeMicros:1000};
+ for(const mode of ['valid','duplicate','unknown','revoked']){
+  const f=fixtures();
+  if(mode==='unknown')f.provider.cleanup=async()=>'unknown';
+  const run=()=>runTrial(ticket,registration,files,f.provider,{reserve:async()=>mode!=='duplicate',
+   current:async()=>mode!=='revoked',provisioned:async()=>true,close:async()=>true},new AbortController().signal);
+  if(mode==='valid')assert.equal((await run()).output.content,'ok');
+  else await assert.rejects(run);
+  if(mode==='duplicate'||mode==='revoked')assert.ok(!f.calls.includes('provision'));
+ }
+});
