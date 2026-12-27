@@ -167,6 +167,8 @@ export function createWorkerStore(pool:Pool,managedOptions:ManagedExecutorOption
    await query('SELECT imbalance.m05_retrieval_current($1::uuid,$2::uuid,$3::integer) AS result',[scope.runId,scope.fence,n])===true,
   experiencePropose:async(scope,n,input)=>M05ProposalReceipt.parse(await query(
    'SELECT imbalance.m05_propose($1::uuid,$2::uuid,$3::integer,$4::jsonb) AS result',[scope.runId,scope.fence,n,JSON.stringify(input)])),
-  finish:async(scope,outcome,usage,receipt)=>(await query('SELECT imbalance.m03_finish($1::uuid,$2::uuid,$3::text,$4::jsonb,$5::jsonb) AS result',[scope.runId,scope.fence,outcome,usage===null?null:JSON.stringify(usage),JSON.stringify(receipt)]))===true
+  finish:async(scope,outcome,usage,receipt,digest)=>digest!==undefined?
+   (await query('SELECT imbalance.p02_finish($1,$2,$3,$4,$5,$6) AS result',[scope.runId,scope.fence,outcome,JSON.stringify(usage),JSON.stringify(receipt),digest]))===true:
+   (await query('SELECT imbalance.m03_finish($1::uuid,$2::uuid,$3::text,$4::jsonb,$5::jsonb) AS result',[scope.runId,scope.fence,outcome,usage===null?null:JSON.stringify(usage),JSON.stringify(receipt)]))===true
  }
 }

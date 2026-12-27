@@ -1,0 +1,28 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign,randomUUID} from 'node:crypto';
+import {providerClearance,usageReceipt} from '../src/infrastructure/attestations.js';
+const {privateKey,publicKey}=generateKeyPairSync('ed25519');
+const pem=publicKey.export({format:'pem',type:'spki'}).toString();
+const now=Date.now();
+function signed(value:unknown){
+ const payload=JSON.stringify(value);
+ return {payload,signature:sign(null,Buffer.from(payload),privateKey).toString('base64url')};
+}
+const policyDigest='a'.repeat(64);
+test('final usage requires a valid signature and exact run, sandbox, policy and artifact',()=>{
+ const binding={runId:randomUUID(),sandboxId:'sandbox',artifactDigest:'b'.repeat(64),policyDigest};
+ const receipt=signed({...binding,kind:'imbalance.final-usage.v1',issuedAt:now,final:true,receiptDigest:'c'.repeat(64),
+ usage:{maxCostMicros:0,maxTokens:5,maxSeconds:2,maxComputeSeconds:2,maxToolCalls:0,maxStorageBytes:0}});
+ assert.equal(usageReceipt(receipt,pem,binding,now).usage.maxTokens,5);
+ for(const key of Object.keys(binding))assert.throws(()=>usageReceipt(receipt,pem,{...binding,[key]:'other'},now));
+ assert.throws(()=>usageReceipt({...receipt,payload:receipt.payload+' '},pem,binding,now));
+ assert.throws(()=>usageReceipt(receipt,pem,binding,now+300001));
+});
+test('managed provider list is policy bound, signed and short-lived',()=>{
+ const data={kind:'imbalance.providers.v1',policyDigest,providers:['github'],issuedAt:now,expiresAt:now+1000,evidenceDigest:'b'.repeat(64)};
+ assert.deepEqual(providerClearance(signed(data),pem,policyDigest,now).providers,['github']);
+ assert.throws(()=>providerClearance(signed(data),pem,policyDigest,now+1000));
+ assert.throws(()=>providerClearance(signed(data),pem,'b'.repeat(64),now));
+ for(const providers of [['other'],['google','google']])assert.throws(()=>providerClearance(signed({...data,providers}),pem,policyDigest,now));
+});

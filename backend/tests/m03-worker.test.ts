@@ -195,3 +195,16 @@ test('M05 returns scoped bounded context and quarantined proposal using exact tr
  assert.deepEqual(JSON.parse(await g.handle(frame(2,'experience.propose',experienceProposal))??'null').result,{id,state:'quarantined'});
  await g.handle(terminal);assert.equal(g.terminalStatus(),'completed');
 });
+
+test('P02 clean completion requires a final bound receipt within every reserved dimension',async()=>{
+ for(const mode of ['valid','excess','missing']){
+  const f=fixtures();
+  await runOne({store:f.store,provider:f.provider,signal:new AbortController().signal,finalUsage:async binding=>{
+   assert.equal(binding.runId,scope.runId);assert.equal(binding.sandboxId,'sandbox');
+   assert.equal(binding.artifactDigest,registration.artifactDigest);
+   if(mode==='missing')throw Error('unknown');
+   return {digest:'1'.repeat(64),usage:{...sampleBudget,maxTokens:mode==='excess'?1:0}};
+  }});
+  assert.ok(f.calls.includes(mode==='valid'?'finish:submitted:false:true':'finish:reconciliation_required:true:true'));
+ }
+});

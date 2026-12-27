@@ -1,3 +1,7 @@
+import {join} from 'node:path';
+import {providerClearance,readEvidence,usageReceipt} from '../infrastructure/attestations.js';
+import {createCredentialVault,createOpenRouterGateway} from '../modules/providers/index.js';
+import {createEmployerVault} from '../modules/managed-tools/vault.js';
 import pg from 'pg';
 import {E2B,SandboxNotFoundError,CommandExitError} from 'e2b';
 import {z} from 'zod';
@@ -27,12 +31,22 @@ export async function startWorker(sdk:{SDK:PinnedE2BConstructor;isNotFound:(erro
  try{
   await checkM03WorkerRole(pool);
   const provider=createE2BProvider({apiKey:config.apiKey,attestation:config.attestation,publicKeyPem:config.publicKeyPem,...sdk});
-  await provider.ready();
-  const store=createWorkerStore(pool);
+  const policy=await provider.ready();
+  const required=(key:string)=>z.string().min(1).parse(process.env[key]);
+  const evidenceKey=required('P02_USAGE_PUBLIC_KEY');
+  const directory=required('P02_USAGE_DIRECTORY');
+  const clearance=process.env.P03_CLEARANCE?providerClearance(JSON.parse(process.env.P03_CLEARANCE),required('P03_PUBLIC_KEY'),policy.evidenceDigest):null;
+  const managed=clearance?{verifiedProviders:clearance.providers,clearanceExpiresAt:clearance.expiresAt,
+   vault:createEmployerVault(required('M04_EMPLOYER_WRAP_KEYS'),required('M04_EMPLOYER_ACTIVE_KEY'))}:{};
+  const store=createWorkerStore(pool,managed,{
+   vault:createCredentialVault(required('M02_WRAP_KEYS'),required('M02_ACTIVE_WRAP_KEY')),
+   gateway:createOpenRouterGateway(required('M02_OPENROUTER_ROUTES'),fetch,10000)
+  });
   while(!stop.signal.aborted){
    await store.recover();
    await store.tick();
-   const result=await runOne({store,provider,signal:stop.signal});
+   const result=await runOne({store,provider,signal:stop.signal,finalUsage:async binding=>
+    usageReceipt(await readEvidence(join(directory,binding.runId+'.json')),evidenceKey,binding)});
    if(result==='idle')await new Promise<void>(resolve=>setTimeout(resolve,1000));
   }
  }finally{process.removeListener('SIGINT',shutdown);process.removeListener('SIGTERM',shutdown);await pool.end()}
