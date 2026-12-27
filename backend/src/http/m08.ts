@@ -10,8 +10,10 @@ const Agent=z.strictObject({id:C.Id});
 const Emp=z.strictObject({orgId:C.Id,employmentId:C.Id});
 function parse<T>(schema:z.ZodType<T>,value:unknown):T{const r=schema.safeParse(value);if(!r.success)throw new Fault('INVALID_INPUT');return r.data;}
 function one<T>(schema:z.ZodType<T>,rows:Record<string,unknown>[]):T{if(rows.length!==1)throw new Fault('INTERNAL');return schema.parse(rows[0]?.result);}
-export function registerM08(app:FastifyInstance,actor:Actor){
- app.get('/api/v1/release-readiness',req=>actor(req,async()=>C.M08Readiness.parse({productionReady:false,certification:'blocked',sandbox:'blocked',provider:'blocked',pilot:'blocked',reason:'independent_live_verification_required'})));
+export function registerM08(app:FastifyInstance,actor:Actor,enabled=false){
+ app.get('/api/v1/release-readiness',req=>actor(req,async()=>C.M08Readiness.parse(enabled?
+ {productionReady:false,certification:'verified',sandbox:'verified',provider:'verified',pilot:'pending',reason:'pilot_required'}:
+ {productionReady:false,certification:'blocked',sandbox:'blocked',provider:'blocked',pilot:'blocked',reason:'independent_live_verification_required'})));
  const path='/api/v1/agents/:id/private-listing';
  app.get(path,req=>actor(req,async q=>{const p=parse(Agent,req.params);return one(C.M08Listings,await q(sql`SELECT imbalance.m08_listings(${p.id}::uuid) AS result`));}));
  app.post(path,req=>actor(req,async q=>{const p=parse(Agent,req.params),b=parse(C.M08ListingCommand,req.body),k=parse(C.Id,req.headers['idempotency-key']);return one(C.M08Listing,await q(sql`SELECT imbalance.m08_listing_command(${p.id}::uuid,${k}::uuid,${JSON.stringify(b)}::jsonb) AS result`));}));

@@ -18,7 +18,7 @@ function useRead<T>(api:Api,path:string,schema:z.ZodType<T>){
 function Status({query}:{query:{isFetching:boolean;error:unknown}}){return <>{query.isFetching&&<p role="status">Reading current server records…</p>}{query.error&&<p className="error" role="alert">{errorText(query.error)}</p>}</>}
 function ReadinessPanel({api}:{api:Api}){
  const q=useRead(api,'/release-readiness',C.M08Readiness);
- return <><Status query={q}/>{!q.error&&q.data&&<div><p className="error">Production release blocked. Independent live verification required.</p><ul><li>Certification: {q.data.certification}</li><li>Sandbox: {q.data.sandbox}</li><li>Provider: {q.data.provider}</li><li>Pilot: {q.data.pilot}</li></ul></div>}<button type="button" className="secondary" disabled={q.isFetching} onClick={()=>void q.refetch()}>Refresh release readiness</button></>;
+ return <><Status query={q}/>{!q.error&&q.data&&<div><p className="error">{q.data.pilot==='pending'?'Release evidence verified. Pilot acceptance pending.':'Production release blocked. Independent live verification required.'}</p><ul><li>Certification: {q.data.certification}</li><li>Sandbox: {q.data.sandbox}</li><li>Provider: {q.data.provider}</li><li>Pilot: {q.data.pilot}</li></ul></div>}<button type="button" className="secondary" disabled={q.isFetching} onClick={()=>void q.refetch()}>Refresh release readiness</button></>;
 }
 export function ReleaseReadiness({api}:{api:Api}){return <Section title="Release readiness"><ReadinessPanel api={api}/></Section>}
 function ListingCard({listing:l}:{listing:Listing}){

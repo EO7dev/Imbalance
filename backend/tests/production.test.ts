@@ -37,3 +37,15 @@ test('P04 independent report refuses reused trials, insufficient repeats and adv
  for(const bad of [{issuedAt:now+1},{heldOut:false},{securityIncidents:1},{suite:policyDigest},{trials:trials.slice(1)},
   {trials:[trials[1],...trials.slice(1)]},{trials:[{...trials[0],passed:false},...trials.slice(1)]}])assert.throws(()=>check({...data,...bad}));
 });
+
+import {checkRelease} from '../src/modules/evaluation/release-gate.js';
+test('P06 rejects stale, substituted or incomplete deployments',()=>{
+ const data={kind:'imbalance.release.v1',artifact:policyDigest,policy:policyDigest,issuedAt:now,expiresAt:now+60000,
+  identity:policyDigest,restore:policyDigest,tenantIsolation:policyDigest,provider:policyDigest,certification:policyDigest,
+  recovery:policyDigest,operations:policyDigest,usageKey:policyDigest,routeConfig:policyDigest,
+  issuer:'https://issuer.invalid',audience:'imbalance',jwks:'https://issuer.invalid/jwks'};
+ assert.equal(checkRelease(signed(data),pem,policyDigest,now).policy,policyDigest);
+ assert.throws(()=>checkRelease(signed(data),pem,'b'.repeat(64),now));
+ assert.throws(()=>checkRelease(signed(data),pem,policyDigest,now+60000));
+ assert.throws(()=>checkRelease(signed({...data,restore:undefined}),pem,policyDigest,now));
+});

@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {providerClearance,readEvidence,usageReceipt} from '../infrastructure/attestations.js';
 import {createCredentialVault,createOpenRouterGateway} from '../modules/providers/index.js';
@@ -19,7 +20,7 @@ const Config=z.strictObject({
  attestation:z.strictObject({payload:z.string().min(1).max(8192),signature:z.string().min(1).max(256)})
 });
 export async function startWorker(sdk:{SDK:PinnedE2BConstructor;isNotFound:(error:unknown)=>boolean;exitCode:(error:unknown)=>number|undefined}){
- requireCertifiedLiveExecution();
+ const release=requireCertifiedLiveExecution();
  // A separate explicitly configured service is required; the API never
  // inherits the worker's credential or starts a hidden runtime.
  const config=Config.parse({databaseUrl:process.env.M03_WORKER_DATABASE_URL,apiKey:process.env.M03_E2B_API_KEY,publicKeyPem:process.env.M03_ATTESTATION_PUBLIC_KEY,attestation:JSON.parse(process.env.M03_E2B_ATTESTATION??'null')});
@@ -30,10 +31,17 @@ export async function startWorker(sdk:{SDK:PinnedE2BConstructor;isNotFound:(erro
  process.once('SIGINT',shutdown);process.once('SIGTERM',shutdown);
  try{
   await checkM03WorkerRole(pool);
+  async function authorized(){
+   const check=await pool.query<{ok:boolean}>('SELECT imbalance.p06_current($1) AS ok',[release.digest]);
+   if(!check.rows[0]?.ok||release.expiresAt<=Date.now())throw Error('Release unavailable');
+  }
+  await authorized();
   const provider=createE2BProvider({apiKey:config.apiKey,attestation:config.attestation,publicKeyPem:config.publicKeyPem,...sdk});
   const policy=await provider.ready();
   const required=(key:string)=>z.string().min(1).parse(process.env[key]);
   const evidenceKey=required('P02_USAGE_PUBLIC_KEY');
+  if(release.policy!==policy.evidenceDigest||release.usageKey!==createHash('sha256').update(evidenceKey).digest('hex')||
+   release.routeConfig!==createHash('sha256').update(required('M02_OPENROUTER_ROUTES')).digest('hex'))throw Error('Release binding mismatch');
   const directory=required('P02_USAGE_DIRECTORY');
   const clearance=process.env.P03_CLEARANCE?providerClearance(JSON.parse(process.env.P03_CLEARANCE),required('P03_PUBLIC_KEY'),policy.evidenceDigest):null;
   const managed=clearance?{verifiedProviders:clearance.providers,clearanceExpiresAt:clearance.expiresAt,
@@ -43,6 +51,7 @@ export async function startWorker(sdk:{SDK:PinnedE2BConstructor;isNotFound:(erro
    gateway:createOpenRouterGateway(required('M02_OPENROUTER_ROUTES'),fetch,10000)
   });
   while(!stop.signal.aborted){
+   await authorized();
    await store.recover();
    await store.tick();
    const result=await runOne({store,provider,signal:stop.signal,finalUsage:async binding=>
