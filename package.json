@@ -37,6 +37,7 @@
     "test:e2e:m06": "playwright test --config playwright.m06.config.ts",
     "test:benchmark:m06": "node --import tsx scripts/m06-benchmark.mjs",
     "test:e2e:m07": "playwright test --config playwright.m07.config.ts",
+    "test:e2e:ui02": "playwright test --config playwright.ui02.config.ts",
     "test:e2e:m08": "playwright test --config playwright.m08.config.ts",
     "test:backup:m08": "node scripts/m08-backup-restore.mjs"
   },

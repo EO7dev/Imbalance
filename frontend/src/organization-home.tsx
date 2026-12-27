@@ -1,22 +1,17 @@
-import {useRef,useState} from 'react';
-import {useQuery} from '@tanstack/react-query';
-import {ArrowDownRight, ArrowRight, Bot, Building2, CheckCircle2, CircleAlert, Clock3, LockKeyhole, RefreshCw, ScanLine} from 'lucide-react';
+import {useEffect,useRef,useState} from 'react';
+import {useQuery,useQueryClient} from '@tanstack/react-query';
+import {ArrowDownRight, ArrowRight, Bot, Building2, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Clock3, LockKeyhole, RefreshCw, ScanLine} from 'lucide-react';
 import {Link} from 'react-router-dom';
 import {z} from 'zod';
 import * as C from '@imbalance/contracts';
 import type {Api} from './api';
 import {listSchema,RequestError} from './api';
 import {Feedback} from './foundation';
-import {selectRecentWork} from './work-hierarchy';
+import {selectRecentWork,workGroupRecords,workGroups as groups} from './work-hierarchy';
+import type {WorkGroup} from './work-hierarchy';
 import './organization-home.css';
 
 type Dashboard=z.infer<typeof C.M07Dashboard>;
-type Group='incomplete'|'pending'|'submitted';
-const groups:ReadonlyArray<{id:Group;label:string;states:ReadonlyArray<z.infer<typeof C.M03TaskState>>}>=[
- {id:'incomplete',label:'Incomplete',states:['reconciliation_required','failed','cancelled']},
- {id:'pending',label:'Pending',states:['running','queued']},
- {id:'submitted',label:'Completed execution',states:['submitted']}
-];
 const taskLabels:Record<z.infer<typeof C.M03TaskState>,string>={queued:'Queued · not executed',running:'Running',submitted:'Submitted · not independently verified',failed:'Failed',cancelled:'Cancelled',reconciliation_required:'Outcome uncertain · reconcile'};
 const kindLabels:Record<z.infer<typeof C.M03EventKind>,string>={assignment:'Assignment',message:'Message',scheduled:'Scheduled work'};
 const selectLabels:Record<C.Employment['status'],string>={active:'Active employment',suspended:'Suspended',terminated:'Terminated'};
@@ -65,32 +60,47 @@ function TaskRow({api,employment,task,messageTitle,messageUnavailable}:{api:Api;
   const result=await api(base,C.M03TaskDetail,{signal});
   if(result.id!==task.id||result.pinId!==task.pinId||result.eventId!==task.eventId||result.kind!==task.kind)throw new Error('Task response does not match the selected record.');
   return titleFor(result);
- },retry:false,staleTime:30000,refetchOnWindowFocus:false});
+ },retry:false,staleTime:30000,gcTime:60000,refetchOnWindowFocus:false});
  // No raw deliverables, progress, payloads or credentials are retained by
  // this summary query: only its exact verified display title is returned.
  const title=task.kind==='message'?messageTitle||kindLabels.message:(!detail.error&&detail.data)||kindLabels[task.kind];const titleUnavailable=task.kind==='message'?messageUnavailable:!!detail.error;
  return <li><Link className="home-task" to={workRoute(employment,task.id)}><span className="task-copy"><strong className="task-title">{title}</strong><span className="task-meta">{taskLabels[task.state]}{task.cancelRequested&&task.state!=='cancelled'?' · Cancellation requested':''}{titleUnavailable?' · Title unavailable':''}</span></span><time dateTime={task.updatedAt}>{formatDate(task.updatedAt)}</time><ArrowDownRight aria-hidden="true"/></Link></li>;
 }
-function GroupBand({api,employment,d,group,messageTitles,messagesResolved}:{api:Api;employment:C.Employment;d:Dashboard;group:typeof groups[number];messageTitles:Record<string,string>|undefined;messagesResolved:boolean}){
+const detailPageSize=6;
+function rowsFor(d:Dashboard,group:typeof groups[number],openGroup:WorkGroup|null,page:number){
+ if(openGroup!==group.id)return group.id==='submitted'?[]:topRows(d,group);
+ return workGroupRecords(d.tasks,group.id).slice(page*detailPageSize,(page+1)*detailPageSize);
+}
+function GroupBand({api,employment,d,group,expanded,rows,page,onToggle,onPage,messageTitles,messagesResolved}:{api:Api;employment:C.Employment;d:Dashboard;group:typeof groups[number];expanded:boolean;rows:C.M03TaskSummary[];page:number;onToggle:()=>void;onPage:(page:number)=>void;messageTitles:Record<string,string>|undefined;messagesResolved:boolean}){
  const count=group.states.reduce((sum,state)=>sum+d.counts[state],0);
- const recent=group.states.flatMap(state=>d.tasks.filter(t=>t.state===state));
- const top=topRows(d,group);const Icon=group.id==='incomplete'?CircleAlert:group.id==='pending'?Clock3:CheckCircle2;
+ const recent=workGroupRecords(d.tasks,group.id);const Icon=group.id==='incomplete'?CircleAlert:group.id==='pending'?Clock3:CheckCircle2;
+ const pages=Math.ceil(recent.length/detailPageSize),regionId=`ui02-band-${employment.id}-${group.id}`;
  return <section className={`work-band band-${group.id}`} aria-label={group.label}><div className="band-header"><span className="band-icon"><Icon aria-hidden="true"/></span><div className="band-heading"><h3>{group.label}</h3>{group.id==='submitted'&&<p className="muted">Submitted, not independently verified.</p>}</div><strong className="band-count" aria-label={`${group.label}: ${count}`}>{count}</strong></div>
- {group.id!=='submitted'&&<>{top.length>0?<ul className="task-list">{top.map(t=><TaskRow key={t.id} api={api} employment={employment} task={t} messageTitle={messageTitles?.[t.id]} messageUnavailable={messagesResolved&&!messageTitles?.[t.id]}/>)}</ul>:count>0?<p className="band-note">Earlier records are outside the recent work window.</p>:<p className="band-note">{group.id==='incomplete'?'No incomplete work.':'No pending work.'}</p>}{count>top.length&&<Link className="band-more" to={workRoute(employment)}>{count>recent.length?'View recent work':'View all recent work'} <ArrowRight aria-hidden="true"/></Link>}</>}
+ <div id={regionId}>{(expanded||group.id!=='submitted')&&<>{rows.length>0?<ul className="task-list">{rows.map(t=><TaskRow key={t.id} api={api} employment={employment} task={t} messageTitle={messageTitles?.[t.id]} messageUnavailable={messagesResolved&&!messageTitles?.[t.id]}/>)}</ul>:count>0?<p className="band-note">Earlier records are outside the recent work window.</p>:<p className="band-note">{group.id==='incomplete'?'No incomplete work.':group.id==='pending'?'No pending work.':'No submitted work.'}</p>}</>}
+ {expanded&&pages>1&&<div className="band-pagination" aria-label={`${group.label} detail pages`}><button type="button" className="secondary" aria-label={`Previous ${group.label.toLowerCase()} page`} disabled={page===0} onClick={()=>onPage(page-1)}><ChevronLeft aria-hidden="true"/></button><span>Page {page+1} of {pages}</span><button type="button" className="secondary" aria-label={`Next ${group.label.toLowerCase()} page`} disabled={page+1>=pages} onClick={()=>onPage(page+1)}><ChevronRight aria-hidden="true"/></button></div>}</div>
+ <div className="band-footer">{expanded&&recent.length>0?<span className="band-preview-note">{page*detailPageSize+1}–{page*detailPageSize+rows.length} of {recent.length} recent{count>recent.length?` · ${count} total`:''}</span>:group.id!=='submitted'&&count>rows.length?<span className="band-preview-note">{rows.length} of {count} shown{count>recent.length?' · recent records only':''}</span>:<span/>}
+ <button type="button" className="secondary band-details" aria-label={`${expanded?'Hide':'View'} ${group.label.toLowerCase()} details`} aria-expanded={expanded} aria-controls={regionId} disabled={count===0&&!expanded} onClick={onToggle}>{expanded?'Hide details':'View details'} <ChevronDown aria-hidden="true" className={expanded?'expanded-chevron':undefined}/></button></div>
  </section>;
 }
-function WorkStatus({api,employment,d,refresh,refreshing}:{api:Api;employment:C.Employment;d:Dashboard;refresh:()=>void;refreshing:boolean}){
+function WorkStatus({api,employment,role,d,refresh,refreshing}:{api:Api;employment:C.Employment;role:string|undefined;d:Dashboard;refresh:()=>void;refreshing:boolean}){
+ const [openGroup,setOpenGroup]=useState<WorkGroup|null>(null),[page,setPage]=useState(0);
  const total=groups.reduce((n,g)=>n+g.states.reduce((m,s)=>m+d.counts[s],0),0);
- const messageTasks=groups.filter(g=>g.id!=='submitted').flatMap(g=>topRows(d,g)).filter(t=>t.kind==='message');
- const base=`/organizations/${employment.organizationId}/employments/${employment.id}`;
- const messages=useQuery({queryKey:['ui02-original-messages',base,employment.revision,messageTasks.map(t=>[t.id,t.eventId,t.pinId])],enabled:messageTasks.length>0,queryFn:({signal})=>readMessageTitles(api,base,messageTasks,signal),retry:false,staleTime:30000,refetchOnWindowFocus:false});
+ const pageIndex=openGroup?Math.min(page,Math.max(0,Math.ceil(workGroupRecords(d.tasks,openGroup).length/detailPageSize)-1)):0;
+ const messageTasks=groups.flatMap(g=>rowsFor(d,g,openGroup,pageIndex)).filter(t=>t.kind==='message');
+ function toggleGroup(id:WorkGroup){setPage(0);setOpenGroup(old=>old===id?null:id);}
+ const base=`/organizations/${employment.organizationId}/employments/${employment.id}`;const qc=useQueryClient();
+ // Reuse immutable display titles only while this exact authorized summary
+ // is open. Purge every display-only query for this employment revision on
+ // departure, scope/revision switch, offline or authorization failure.
+ useEffect(()=>()=>{qc.removeQueries({predicate:q=>q.queryKey[0]==='ui02-title'&&typeof q.queryKey[1]==='string'&&q.queryKey[1].startsWith(base+'/tasks/')&&q.queryKey[4]===employment.revision});qc.removeQueries({queryKey:['ui02-original-messages',base,employment.revision]});},[qc,base,employment.revision]);
+ const messages=useQuery({queryKey:['ui02-original-messages',base,employment.revision,messageTasks.map(t=>[t.id,t.eventId,t.pinId])],enabled:messageTasks.length>0,queryFn:({signal})=>readMessageTitles(api,base,messageTasks,signal),retry:false,staleTime:30000,gcTime:60000,refetchOnWindowFocus:false});
  const titles=!messages.error?messages.data:undefined;
  const busy=refreshing||messages.isFetching;
  function refreshOverview(){refresh();if(messageTasks.length>0)void messages.refetch();}
- return <article className="panel overview-card work-status" aria-label="Selected employee work status"><div className="overview-heading"><div><h2>Work status</h2><p className="muted employee-scope">{employment.agentName}</p></div><button type="button" className="secondary icon-control" aria-label="Refresh work status" title="Refresh work status" aria-busy={busy} disabled={busy} onClick={refreshOverview}><RefreshCw className={busy?'working-icon':undefined} aria-hidden="true"/></button></div>
+ return <article className="panel overview-card work-status" aria-label="Selected employee work status"><div className="overview-heading"><div><h2>Work status</h2><div className="work-identity"><span className="work-identity-icon"><Bot aria-hidden="true"/></span><div><strong className="employee-name">{employment.agentName}</strong><p className="muted employee-role">{role??'AI employee'}</p></div></div></div><button type="button" className="secondary icon-control" aria-label="Refresh work status" title="Refresh work status" aria-busy={busy} disabled={busy} onClick={refreshOverview}><RefreshCw className={busy?'working-icon':undefined} aria-hidden="true"/></button></div>
  <div className="work-status-meta"><span className={d.execution.runtimeAvailable?'runtime-chip runtime-available':'runtime-chip runtime-blocked'}><LockKeyhole aria-hidden="true"/>{d.execution.runtimeAvailable?'Runtime reported available':'Execution unavailable'}</span><span className="muted">{total.toLocaleString()} {total===1?'record':'records'}</span></div>
  <div className="work-distribution" aria-hidden="true">{total===0?<div className="distribution-empty"/>:groups.map(g=>{const value=g.states.reduce((n,s)=>n+d.counts[s],0);return value>0?<div key={g.id} className={`distribution-segment segment-${g.id}`} style={{flexGrow:value}}/>:null})}</div>
- <div className="work-bands">{groups.map(g=><GroupBand key={g.id} api={api} employment={employment} d={d} group={g} messageTitles={titles} messagesResolved={messages.isError||messages.isSuccess}/>)}</div>
+ <div className="work-bands">{groups.map(g=><GroupBand key={g.id} api={api} employment={employment} d={d} group={g} expanded={openGroup===g.id} rows={rowsFor(d,g,openGroup,pageIndex)} page={openGroup===g.id?pageIndex:0} onToggle={()=>toggleGroup(g.id)} onPage={setPage} messageTitles={titles} messagesResolved={messages.isError||messages.isSuccess}/>)}</div>
  {total>d.tasks.length&&<p className="work-window muted">Latest {d.tasks.length} of {total.toLocaleString()} records shown in work history.</p>}
  <div className="work-footer"><Link className="home-primary-link" to={workRoute(employment)}>View {total>d.tasks.length?'recent':'all'} work <ArrowRight aria-hidden="true"/></Link></div></article>;
 }
@@ -117,6 +127,6 @@ export function OrganizationHome({api,organization,employees,more}:{api:Api;orga
  const role=owner&&!version.error&&version.data?version.data:undefined;
  const unavailable=dashboard.error instanceof RequestError&&(dashboard.error.status===401||dashboard.error.status===403||dashboard.error.status===404);
  return <div className="organization-overview"><div ref={statusAnchor} tabIndex={-1} className="work-overview-anchor" role="region" aria-label="Selected employee work summary">
- {owner&&selected&&d?<WorkStatus key={selected.id+':'+selected.revision} api={api} employment={selected} d={d} refreshing={dashboard.isFetching} refresh={()=>{void dashboard.refetch()}}/>:<article className="panel overview-card work-status" aria-label="Selected employee work status"><h2>Work status</h2>{!owner?<div className="work-empty"><LockKeyhole aria-hidden="true"/><p>Work records are available to the organization owner.</p></div>:!selected?<div className="work-empty"><ScanLine aria-hidden="true"/><p>No employee work to display.</p></div>:dashboard.error?<><Feedback tone="warning">{unavailable?'Work records are unavailable.':'Work status could not be refreshed.'}</Feedback>{!unavailable&&<button type="button" className="secondary" onClick={()=>{void dashboard.refetch()}}>Refresh work status</button>}</>:<Feedback tone="pending">Reading current work records…</Feedback>}</article>}</div><OrganizationTree organization={organization} employees={employees} selected={selected} role={role} onSelect={selectEmployee} more={more}/>
+ {owner&&selected&&d?<WorkStatus key={selected.id+':'+selected.revision} api={api} employment={selected} role={role} d={d} refreshing={dashboard.isFetching} refresh={()=>{void dashboard.refetch()}}/>:<article className="panel overview-card work-status" aria-label="Selected employee work status"><h2>Work status</h2>{!owner?<div className="work-empty"><LockKeyhole aria-hidden="true"/><p>Work records are available to the organization owner.</p></div>:!selected?<div className="work-empty"><ScanLine aria-hidden="true"/><p>No employee work to display.</p></div>:dashboard.error?<><Feedback tone="warning">{unavailable?'Work records are unavailable.':'Work status could not be refreshed.'}</Feedback>{!unavailable&&<button type="button" className="secondary" onClick={()=>{void dashboard.refetch()}}>Refresh work status</button>}</>:<Feedback tone="pending">Reading current work records…</Feedback>}</article>}</div><OrganizationTree organization={organization} employees={employees} selected={selected} role={role} onSelect={selectEmployee} more={more}/>
  </div>;
 }
