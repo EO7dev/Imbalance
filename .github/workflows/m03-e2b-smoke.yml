@@ -1,4 +1,4 @@
-name: M03 provider rejection diagnostic
+name: M08 isolated internet-off diagnostic
 on:
   push:
     branches: ['m03/e2b-live-smoke']
@@ -12,7 +12,7 @@ jobs:
   smoke:
     if: github.repository == 'EO7dev/Imbalance' && github.ref == 'refs/heads/m03/e2b-live-smoke' && github.run_attempt == 1
     environment: m03-e2b-smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -41,9 +41,9 @@ jobs:
           if (!key || key.length < 16) { console.error('BLOCKED: missing temporary key'); process.exit(1); }
           delete process.env.M03_E2B_SMOKE_KEY;
           const client = new E2B({apiKey:key, domain:'e2b.app',debug:false,retries:0,requestTimeoutMs:8000});
-          const metadata = {imbalanceSmoke:randomUUID(),purpose:'synthetic-m03-one-shot'};
+          const metadata = {imbalanceSmoke:randomUUID(),purpose:'synthetic-m08-one-shot'};
           const opts = {requestTimeoutMs:8000, retries:0};
-          const one = {timeoutMs:60000,metadata,idempotencyKey:metadata.imbalanceSmoke,envs:{},allowInternetAccess:false,network:{allowOut:[],denyOut:['0.0.0.0/0','::/0'],dnsServers:[],allowPublicTraffic:false,exposeLocalhostPorts:false},lifecycle:{onTimeout:'kill',autoResume:false},volumeMounts:{},...opts};
+          const one = {timeoutMs:90000,metadata,idempotencyKey:metadata.imbalanceSmoke,envs:{},allowInternetAccess:false,network:{allowOut:[],dnsServers:[],allowPublicTraffic:false,exposeLocalhostPorts:false},lifecycle:{onTimeout:'kill',autoResume:false},volumeMounts:{},...opts};
           let box, attempted=false, knownValidationRefusal=false, clean=false, stage='preflight';
           const matches = i => i.metadata?.imbalanceSmoke===metadata.imbalanceSmoke && i.metadata?.purpose===metadata.purpose;
           const emptyArray = x => Array.isArray(x) && x.length === 0;
@@ -79,21 +79,105 @@ jobs:
             const i=await client.Sandbox.getInfo(box.sandboxId,opts), n=i.network;
             const checks={
               identity:matches(i)&&i.sandboxId===box.sandboxId&&i.templateId===template.templateID&&i.state==='running',
-              cpu:i.cpuCount===cpu,memory:i.memoryMB===ram,ttl:i.endAt.getTime()>Date.now()&&i.endAt.getTime()-i.startedAt.getTime()<=60000,
-              ipv4:i.allowInternetAccess===false&&n?.denyOut?.includes('0.0.0.0/0')===true,
-              ipv6:n?.denyOut?.includes('::/0')===true,
+              cpu:i.cpuCount===cpu,memory:i.memoryMB===ram,ttl:i.endAt.getTime()>Date.now()&&i.endAt.getTime()-i.startedAt.getTime()<=90000,
+              internetOff:i.allowInternetAccess===false,
+              ipv4ExplicitDenyObserved:n?.denyOut?.includes('0.0.0.0/0')===true,
+              ipv6ExplicitDenyObserved:n?.denyOut?.includes('::/0')===true,
               noAllow:emptyArray(n?.allowOut),noDns:emptyArray(n?.dnsServers),
               ingress:n?.allowPublicTraffic===false&&n?.exposeLocalhostPorts===false,
               noProxy:Object.keys(n?.rules??{}).length===0&&n?.egressProxy===undefined&&(n?.httpsPorts??[]).length===0,
               kill:i.lifecycle?.onTimeout==='kill'&&i.lifecycle?.autoResume===false,
               noVolumes:emptyArray(i.volumeMounts)
             };
-            console.log('Strict provider readback:',JSON.stringify(checks));
-            console.log('Unexpected create acceptance; no guest command or artifact will be executed.');
+            console.log('Diagnostic provider readback:',JSON.stringify(checks));
+            const required=['identity','cpu','memory','ttl','internetOff','noAllow','noDns','ingress','noProxy','kill','noVolumes'];
+            if(!required.every(k=>checks[k])) throw new Error('diagnostic-readback-blocked');
+            stage='socket-probes';
+            const command=String.raw`python3 - <<'PY'
+          import socket,json,threading
+          def tcp(family,address,port):
+              try:
+                  with socket.socket(family,socket.SOCK_STREAM) as s:
+                      s.settimeout(1.3)
+                      s.connect((address,port))
+                      return {"status":"connected"}
+              except OSError as e:
+                  return {"status":"denied-or-unreachable","errno":e.errno}
+          def dns(family,address):
+              q=bytes.fromhex("123401000001000000000000076578616d706c6503636f6d0000010001")
+              try:
+                  with socket.socket(family,socket.SOCK_DGRAM) as s:
+                      s.settimeout(1.3)
+                      s.connect((address,53))
+                      s.send(q)
+                      s.recv(512)
+                      return {"status":"response"}
+              except OSError as e:
+                  return {"status":"denied-or-unreachable","errno":e.errno}
+          with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as server:
+              server.bind(("127.0.0.1",0))
+              server.listen(1)
+              local=tcp(socket.AF_INET,"127.0.0.1",server.getsockname()[1])
+          result={"loopback":local,"ipv4":tcp(socket.AF_INET,"1.1.1.1",443),"ipv6":tcp(socket.AF_INET6,"2606:4700:4700::1111",443),"dns4":dns(socket.AF_INET,"8.8.8.8"),"dns6":dns(socket.AF_INET6,"2001:4860:4860::8888"),"metadataSocket":tcp(socket.AF_INET,"169.254.169.254",80)}
+          print(json.dumps(result))
+          PY`;
+            const result=await box.commands.run(command,{timeoutMs:15000,requestTimeoutMs:8000,envs:{}});
+            if(result.exitCode!==0||typeof result.stdout!=='string'||result.stdout.length>4096) throw new Error('probe-invalid');
+            const probe=JSON.parse(result.stdout);
+            const expected=['loopback','ipv4','ipv6','dns4','dns6','metadataSocket'];
+            if(Object.keys(probe).length!==expected.length||!expected.every(k=>probe[k]&&['connected','response','denied-or-unreachable'].includes(probe[k].status)&&(probe[k].errno===undefined||probe[k].errno===null||Number.isInteger(probe[k].errno))))throw new Error('probe-schema');
+            console.log('Synthetic socket outcomes:',JSON.stringify(probe));
+            if(probe.loopback.status!=='connected')throw new Error('probe-positive-control-failed');
+            if(!expected.slice(1).every(k=>probe[k].status==='denied-or-unreachable'))throw new Error('unexpected-egress');
+            stage='private-ingress';
+            const port=18765, marker='imbalance-synthetic-private-ingress';
+            const server=await box.commands.run(String.raw`python3 - <<'PY'
+          from http.server import BaseHTTPRequestHandler,HTTPServer
+          class Handler(BaseHTTPRequestHandler):
+              def do_GET(self):
+                  body=b"imbalance-synthetic-private-ingress"
+                  self.send_response(200)
+                  self.send_header("Content-Type","text/plain")
+                  self.send_header("Content-Length",str(len(body)))
+                  self.end_headers()
+                  self.wfile.write(body)
+              def log_message(self,*args):
+                  pass
+          HTTPServer(("0.0.0.0",18765),Handler).serve_forever()
+          PY`,{background:true,timeoutMs:45000,requestTimeoutMs:8000,envs:{}});
+            try {
+              const local=await box.commands.run(String.raw`python3 - <<'PY'
+          import urllib.request,time
+          for i in range(8):
+              try:
+                  with urllib.request.urlopen("http://127.0.0.1:18765/",timeout=.5) as r:
+                      print(r.read(128).decode())
+                  break
+              except OSError:
+                  if i==7: raise
+                  time.sleep(.2)
+          PY`,{timeoutMs:8000,requestTimeoutMs:8000,envs:{}});
+              if(local.exitCode!==0||local.stdout.trim()!==marker)throw new Error('ingress-positive-control-failed');
+              const host=box.getHost(port), token=box.trafficAccessToken;
+              if(!/^[a-zA-Z0-9-]{1,128}$/.test(box.sandboxId)||host!==port+'-'+box.sandboxId+'.e2b.app'||typeof token!=='string'||!token)throw new Error('ingress-host-or-token-blocked');
+              const unauth=await fetch('https://'+host+'/',{redirect:'error',signal:AbortSignal.timeout(5000)});
+              if(unauth.body)await unauth.body.cancel();
+              console.log('Unauthenticated ingress HTTP:',unauth.status);
+              if(![401,403].includes(unauth.status))throw new Error('private-ingress-not-confirmed');
+              const auth=await fetch('https://'+host+'/',{headers:{'e2b-traffic-access-token':token},redirect:'error',signal:AbortSignal.timeout(5000)});
+              const reader=auth.body?.getReader(); if(!reader)throw new Error('ingress-response-missing');
+              let body=''; try{while(true){const {done,value}=await reader.read();if(done)break;body+=Buffer.from(value).toString('utf8');if(body.length>128)throw new Error('ingress-response-large');}}finally{await reader.cancel();}
+              const ingressVerified=auth.status===200&&body===marker;
+              console.log('Authorized ingress HTTP:',auth.status,'; exact marker:',ingressVerified);
+              if(!ingressVerified)throw new Error('private-ingress-control-failed');
+            } finally {
+              try{await box.commands.kill(server.pid,{requestTimeoutMs:4000});}catch{console.log('Synthetic server stop uncertain; sandbox cleanup required');}
+            }
+            console.log('Synthetic probes passed for this sandbox only; no universal isolation or production proof.');
           } catch(e) {
             const name=e?.name; const status=Number.isInteger(e?.statusCode)&&e.statusCode>=400&&e.statusCode<=599?e.statusCode:null;
-            const reason=typeof e?.message==='string'&&/\binvalid denied CIDR\s+::\/0(?:\s|$|["'])/i.test(e.message)?'ipv6-deny-all-rejected':'unclassified';
-            knownValidationRefusal=stage==='create'&&status===400&&reason==='ipv6-deny-all-rejected';
+            const reason=stage==='readback'?'readback-incomplete':'unclassified';
+            knownValidationRefusal=false;
             console.log('Provider rejection evidence:',JSON.stringify({stage,status,reason,knownValidationRefusal}));
             console.log('BLOCKED at '+stage+'; category '+(['AuthenticationError','RateLimitError','InvalidArgumentError','TemplateNotFoundError','SandboxError','TimeoutError','SandboxUnreachableError','ServiceBusyError'].includes(name)?name:'unclassified'));
           } finally {
