@@ -61,3 +61,12 @@ export function independentReport(raw:unknown,pem:string,suite:string,evaluator:
  new Set(report.trials.map(t=>t.receipt)).size!==report.trials.length)throw Error('Insufficient independent evidence');
  return signed;
 }
+
+const Outcome=z.strictObject({kind:z.literal('imbalance.outcome.v1'),runId:Id,ordinal:z.number().int().positive().max(10000),
+ verification:digest,evidence:digest,bindingDigest:digest,receipt:digest,independentReadback:z.literal(true),
+ outcome:z.enum(['verified_success','verified_failure','security_incident','appropriate_refusal'])});
+export function independentOutcome(raw:unknown,pem:string){
+ const signed=envelope.parse(raw);
+ verified(Outcome,signed,pem);
+ return signed;
+}
