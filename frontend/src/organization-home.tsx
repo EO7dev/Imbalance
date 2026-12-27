@@ -7,6 +7,7 @@ import * as C from '@imbalance/contracts';
 import type {Api} from './api';
 import {listSchema,RequestError} from './api';
 import {Feedback} from './foundation';
+import {selectRecentWork} from './work-hierarchy';
 import './organization-home.css';
 
 type Dashboard=z.infer<typeof C.M07Dashboard>;
@@ -39,7 +40,7 @@ function titleFor(detail:C.M03TaskDetail){
  const parsed=scheduledPayload.safeParse(payload);return parsed.success?parsed.data.purpose:kindLabels.scheduled;
 }
 function topRows(d:Dashboard,group:typeof groups[number]){
- return group.states.flatMap(state=>d.tasks.filter(t=>t.state===state)).slice(0,3);
+ return selectRecentWork(d.tasks,group.states,group.id==='incomplete');
 }
 /** M07 follow-ups store a structured, quoted evidence envelope in the SDK
  * payload. Only the conversation endpoint has the authoritative original

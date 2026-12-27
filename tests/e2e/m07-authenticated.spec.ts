@@ -4,6 +4,7 @@ import {randomUUID,createHash,randomBytes} from 'node:crypto';
 import pg from 'pg';
 import * as C from '@imbalance/contracts';
 import {z} from 'zod';
+import {selectRecentWork} from '../../frontend/src/work-hierarchy.js';
 
 async function login(page:Page,actor:'collaborator'|'friend'|'creator'){
  await page.goto('/');await page.getByRole('button',{name:'Sign in securely'}).click();
@@ -271,4 +272,14 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await expect(overview.getByRole('link',{name:/Please clarify the submitted evidence/}).locator('.task-title')).toHaveText('Please clarify the submitted evidence.');
   if(process.env.UI02_PREVIEW==='1')await employer.locator('.organization-overview').screenshot({path:testInfo.outputPath('ui02-incomplete.png')});
  }finally{await Promise.all(contexts.map(c=>c.close()));await f.close();}
+});
+
+
+test('UI02 mixed task states preserve server recency except unresolved reconciliation',()=>{
+ const row=(state:C.M03TaskSummary['state'],day:number):C.M03TaskSummary=>{const at=new Date(Date.UTC(2026,11,day)).toISOString();return C.M03TaskSummary.parse({id:randomUUID(),pinId:randomUUID(),eventId:randomUUID(),kind:'assignment',state,createdAt:at,updatedAt:at,cancelRequested:false})};
+ const queued=row('queued',27),running1=row('running',26),running2=row('running',25),running3=row('running',24);
+ const cancelled=row('cancelled',23),failed=row('failed',22),cancelled2=row('cancelled',21),uncertain=row('reconciliation_required',20);
+ const records=[queued,running1,running2,running3,cancelled,failed,cancelled2,uncertain];
+ expect(selectRecentWork(records,['running','queued'],false).map(t=>t.id)).toEqual([queued.id,running1.id,running2.id]);
+ expect(selectRecentWork(records,['reconciliation_required','failed','cancelled'],true).map(t=>t.id)).toEqual([uncertain.id,cancelled.id,failed.id]);
 });
