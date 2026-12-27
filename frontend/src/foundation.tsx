@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { AlertCircle, ArrowRight, Building2, Check, ChevronRight, LoaderCircle, LockKeyhole, LogOut, Network, TriangleAlert, UserRound, WifiOff } from 'lucide-react';
+import { AlertCircle, ArrowRight, Building2, Check, ChevronRight, LoaderCircle, LockKeyhole, LogOut, Network, TriangleAlert, WifiOff } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 
 /** Presentation only: never infer connection, authority or work completion here. */
@@ -10,6 +10,7 @@ export function Feedback({tone,children,announce=true}:{tone:'error'|'warning'|'
 export function Mark(){return <span className="brand"><svg viewBox="0 0 32 32" aria-hidden="true" width="32" height="32"><rect x="6" y="4" width="8" height="24" rx="2" fill="currentColor"/><circle cx="23" cy="24" r="4" fill="var(--accent)"/></svg><span>Imbalance<span className="brand-dot">.</span></span></span>}
 export function Workstation({account,children,logout,online}:{account:ReactNode;children:ReactNode;logout:()=>void;online:boolean}){
  const {pathname}=useLocation();const studio=pathname==='/studio';const organizations=pathname==='/'||pathname.startsWith('/org/');
+ const organizationHome=/^\/org\/[^/]+\/?$/.test(pathname);const hour=new Date().getHours();
  return <div className="workstation">
   <a className="skip-link" href="#workspace-main">Skip to workspace</a>
   <header className="workstation-rail">
@@ -21,7 +22,7 @@ export function Workstation({account,children,logout,online}:{account:ReactNode;
    <button className="secondary sign-out" onClick={logout}><LogOut aria-hidden="true"/>Sign out</button>
   </header>
   <main id="workspace-main" className="workspace-content" tabIndex={-1}>
-   <div className="workspace-account"><UserRound aria-hidden="true"/>{account}</div>
+   <div className="workspace-account">{organizationHome&&<p className="workspace-greeting">{hour<12?'Good morning':hour<18?'Good afternoon':'Good evening'}</p>}{account}</div>
    {!online&&<div className="offline-notice" role="alert"><WifiOff aria-hidden="true"/><span>Offline. Requests are not automatically queued. Reconnect before submitting work.</span></div>}
    {children}
   </main>

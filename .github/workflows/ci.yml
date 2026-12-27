@@ -143,6 +143,7 @@ jobs:
       - run: npm run test:e2e:m05
       - run: npm run test:e2e:m06
       - run: npm run test:e2e:m07
+      - run: npm run test:e2e:ui02
       - run: npm run test:e2e:m08
       - name: Disposable physical backup and restore
         shell: bash
