@@ -57,7 +57,9 @@ try{
  },'postgres');
  run('npm',['run','db:migrate']);
  // The fixture exercises actual runtime functions and retains unknown outcomes.
- run(process.execPath,['--import','tsx','--test','backend/tests/m03-runtime.integration.test.ts','backend/tests/m08-hiring.integration.test.ts']);
+ // The release test switches this entire disposable database between development
+ // and production. Run the suites sequentially as in the integration test job.
+ run(process.execPath,['--import','tsx','--test','--test-concurrency=1','backend/tests/m03-runtime.integration.test.ts','backend/tests/m08-hiring.integration.test.ts']);
  const ids=await using('imbalance_app',async c=>{
   const make=subject=>scope(c,subject,async db=>(await db.query("SELECT imbalance.create_organization('Restore probe',$1) id",[randomUUID()])).rows[0].id);
   return {a:await make('a'),b:await make('b')};
