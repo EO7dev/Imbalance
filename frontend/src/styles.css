@@ -82,11 +82,19 @@ summary {cursor:pointer;overflow-wrap:anywhere}
 @media(hover:hover){.workspace-nav a:hover {background:var(--surface-soft)}.workspace-nav a[aria-current=page]:hover {background:var(--accent-soft)}.workspace-nav a:hover .nav-arrow {opacity:1;transform:none}}
 .sign-out {margin-top:auto;justify-content:flex-start;border-color:transparent!important;font-weight:600;color:var(--muted)!important}
 .workspace-content {width:100%;max-width:76rem;padding:var(--s8) clamp(var(--s4),4vw,var(--s12)) var(--s12);min-width:0;outline-offset:-2px}
-.workspace-account {display:flex;align-items:flex-start;gap:var(--s2);color:var(--muted);margin:0 0 var(--s4);min-width:0;justify-content:flex-end}
-.workspace-account>svg {width:1.125rem;height:1.125rem;flex:none;margin-top:13px}
-.identity {font-size:var(--type-body);min-width:0;max-width:100%;flex:0 1 auto}
-.identity summary {display:list-item;min-height:44px;padding:var(--s3) 0;font-weight:600}
-.identity[open] {width:min(100%,30rem);background:var(--surface);border-radius:.75rem;box-shadow:var(--shadow);padding:0 var(--s4) var(--s4)}
+/* One shared header line; the profile expands in flow below it without
+   moving its anchor or overlaying other authenticated workspace controls. */
+.workspace-account {display:grid;grid-template-columns:minmax(0,1fr);align-items:start;margin:0 0 var(--s4);min-width:0;color:var(--muted)}
+.workspace-greeting {grid-area:1/1;align-self:start;justify-self:start;max-width:calc(100% - 3rem - var(--s3));margin:0;padding:var(--s3) 0;font-size:var(--type-subhead);font-weight:600;line-height:var(--line-tight);color:var(--ink)}
+.identity {grid-area:1/1;justify-self:end;min-width:0;width:100%;font-size:var(--type-body)}
+.identity summary {display:grid;place-items:center;list-style:none;width:3rem;height:3rem;min-width:44px;min-height:44px;margin-left:auto;border:1px solid var(--control-line);border-radius:50%;background:var(--surface);color:var(--muted);transition:background-color var(--fast),color var(--fast),border-color var(--fast)}
+.identity summary::-webkit-details-marker {display:none}
+.identity summary::marker {content:''}
+.identity summary svg {width:1.5rem;height:1.5rem}
+.identity[open] summary {background:var(--accent-soft);color:var(--accent-strong);border-color:var(--accent)}
+@media(hover:hover){.identity summary:hover{background:var(--accent-soft);color:var(--accent-strong)}}
+.profile-panel {width:min(100%,30rem);margin:var(--s2) 0 0 auto;padding:var(--s4);border:1px solid var(--line);background:var(--surface);border-radius:.75rem;box-shadow:var(--shadow)}
+.profile-panel h2 {font-size:var(--type-subhead);margin-bottom:var(--s3)}
 .skip-link {position:fixed;z-index:10;top:var(--s2);left:var(--s2);padding:var(--s3);background:var(--surface);transform:translateY(-200%);border-radius:.5rem}
 .skip-link:focus {transform:none}
 .offline-notice,.feedback {display:flex;gap:var(--s2);align-items:flex-start;padding:var(--s3);border-radius:.5rem;overflow-wrap:anywhere;min-width:0;font-size:var(--type-body);line-height:var(--line-body)}

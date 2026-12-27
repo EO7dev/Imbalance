@@ -9,6 +9,19 @@ test('UI02 named employee and compact spatial status rows and direct detail link
   page.on('request',r=>{const p=new URL(r.url()).pathname;if(r.method()==='GET'&&p.startsWith(base+'/tasks/'))titleReads.push(p)});
   page.on('response',r=>{if(r.status()===503&&r.headers()['retry-after'])rateLimited++});
   await login(page,'friend');await openOrg(page,f.orgName);
+  // Greeting is presentation-only, and the circular profile control
+  // preserves the existing authorized identity and consent disclosure.
+  const greeting=page.locator('.workspace-greeting'),profile=page.locator('summary[aria-label="Profile"]');
+  await expect(greeting).toHaveText(await page.evaluate(()=>{const h=new Date().getHours();return h<12?'Good morning':h<18?'Good afternoon':'Good evening'}));
+  await layout(page,profile);
+  const alignment=await profile.evaluate(el=>{const r=el.getBoundingClientRect(),header=el.closest('.workspace-account')!.getBoundingClientRect(),g=el.closest('.workspace-account')!.querySelector('.workspace-greeting')!.getBoundingClientRect();return {circle:Math.abs(r.width-r.height)<1&&getComputedStyle(el).borderRadius==='50%',right:Math.abs(r.right-header.right)<1,apart:g.right<=r.left}});
+  expect(alignment).toEqual({circle:true,right:true,apart:true});
+  await expect(page.locator('.identity code')).not.toBeVisible();
+  await profile.focus();await profile.press('Enter');
+  await expect(page.locator('.identity code')).toHaveText(/^[a-f0-9-]{36}$/i);
+  await expect(page.getByLabel('Organization ID for collaborator consent')).toBeVisible();
+  await profile.press('Enter');
+  await expect(page.locator('.identity code')).not.toBeVisible();
   const overview=page.getByRole('article',{name:'Selected employee work status'});
   await expect(overview.locator('.employee-name')).toHaveText(f.agentName);
   await expect(overview.locator('.employee-role')).toHaveText('Growth & Research Associate');
@@ -59,7 +72,7 @@ test('UI02 named employee and compact spatial status rows and direct detail link
   const header=overview.locator('.overview-heading');
   await expect(header.getByRole('link',{name:'View all work'})).toBeVisible();
   await expect(overview.getByRole('link',{name:'View all work'})).toHaveCount(1);
-  if(process.env.UI02_PREVIEW==='1')await page.locator('.organization-overview').screenshot({path:testInfo.outputPath('ui02-refined.png')});
+  if(process.env.UI02_PREVIEW==='1'){await profile.evaluate(el=>(el as HTMLElement).blur());await page.screenshot({path:testInfo.outputPath('ui02-greeting.png')});await page.locator('.organization-overview').screenshot({path:testInfo.outputPath('ui02-refined.png')});}
   // Reach the last record with a keyboard scroll, no category pagination.
   await scroll.focus();await scroll.press('End');
   await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);

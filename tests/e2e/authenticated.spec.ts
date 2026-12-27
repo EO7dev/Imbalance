@@ -93,7 +93,7 @@ test('two employers share one agent identity, not authority or deployment state'
     const bDeployment=await employeePanel(friend).getByText(/^Deployment /).textContent();
     expect(aDeployment).toMatch(/^Deployment [a-f0-9-]{36}$/i);expect(bDeployment).toMatch(/^Deployment [a-f0-9-]{36}$/i);expect(aDeployment).not.toBe(bDeployment);
     // A third, read-only account can observe B only after a real grant.
-    await member.getByText('My user ID',{exact:true}).click();
+    await member.locator('summary[aria-label="Profile"]').click();
     await expect(member.locator('.identity code')).toBeVisible();
     const memberId=await member.locator('.identity code').textContent();
     expect(memberId).toMatch(/^[a-f0-9-]{36}$/i);
