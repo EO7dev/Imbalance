@@ -158,6 +158,8 @@ Scope and authority are applied before local structured/semantic retrieval; boun
 
 M06 adds an independent trust control plane: immutable candidate/baseline bindings and synthetic evaluation reports, separate least-privilege evaluator recording, employer-private revision-bound feedback, and distinct certification/career ledgers. Creator/agent/app/worker cannot award official credit. The live certification and runtime gate remains fail-closed pending actual privately held-out evaluation and verified isolation; public fixtures are never eligible for official certification or reputation. See [M06 implementation](M06-IMPLEMENTATION.md).
 
+M07 adds employer workspace projections, employment-scoped message links over M03 SDK events, commit-ordered durable metadata journal, bounded authenticated SSE replay and explicit resync, notification preferences and in-app inbox, and a safe installable PWA. Browser is not an authority or offline queue. Live provider execution and external push remain blocked; see [M07 implementation](M07-IMPLEMENTATION.md).
+
 ### 4.1 Execution topology
 
 ```mermaid
@@ -273,3 +275,6 @@ Do not build the entire frontend ahead of contracts or use fake API behavior as 
 - No public marketplace, payments, bidding, autonomous coding sandbox, arbitrary plugins, multi-agent management or voice in MVP.
 - No automatic training of model weights or creator-controlled self-certification. Private evaluations and reviewed lesson promotion are sufficient.
 - Auth provider, search API, hosting, encryption service, public/private implementation policy, budget defaults and exact evaluation thresholds need validation. The architecture is a proposal; no service has been provisioned, no software implemented, and no CI has run.
+
+### M08 development boundary
+Private creator draft listing revisions reference the existing M06 immutable release binding, not a mutable copy of configuration or authority. M08 preflight explicitly denies live hiring until independent certification and execution gates are available. M01 development invites remain non-executable and are labeled as such; the production API and worker do not start with an unverified release. Terms cannot authorize tools, consume employer consent or settle payment. Employer-scoped metadata export derives from existing M01/M03 records and explicitly preserves unknown costs/cleanup; full archive and operational recovery require further verified infrastructure. See [M08 contract](M08-IMPLEMENTATION.md) and [deployment runbook](DEPLOYMENT-RUNBOOK.md).

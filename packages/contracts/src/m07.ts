@@ -1,0 +1,22 @@
+import {z} from 'zod';
+import {Id} from './base.js';
+import {M03TaskSummary,M03TaskState} from './m03-runtime.js';
+import {M03Execution} from './m03-deployment.js';
+import {M05Digest,M05Timestamp} from './m05.js';
+const Count=z.number().int().min(0).max(1000000);
+const Bytes=(max:number)=>z.string().min(1).max(max).refine(s=>new TextEncoder().encode(s).length<=max&&!s.includes('\u0000')&&!/\p{Cs}/u.test(s));
+const Micros=z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+export const M07Parent=z.strictObject({taskId:Id,runId:Id,ordinal:z.number().int().min(1).max(10000),digest:M05Digest});
+export const M07Send=z.strictObject({pinId:Id,eventId:Id,message:Bytes(4096),parent:M07Parent.nullable()});
+export const M07Message=z.strictObject({task:M03TaskSummary.refine(t=>t.kind==='message'),message:Bytes(8192),parent:M07Parent.nullable()});
+export const M07ChatPage=z.strictObject({items:z.array(M07Message).max(50),next:Id.nullable()});
+export const M07EventKind=z.enum(['task','progress','deliverable','approval','schedule','employment','preferences','feedback']);
+export const M07Event=z.strictObject({id:Id,employmentId:Id,kind:M07EventKind,subjectId:Id,createdAt:M05Timestamp});
+export const M07Replay=z.strictObject({employmentId:Id,events:z.array(M07Event).max(100),nextCursor:Id.nullable(),resyncRequired:z.boolean(),hasMore:z.boolean()}).superRefine((v,c)=>{
+ if(new Set(v.events.map(e=>e.id)).size!==v.events.length||v.events.some(e=>e.employmentId!==v.employmentId)||(v.events.length>0&&v.events.at(-1)?.id!==v.nextCursor)||(v.resyncRequired&&(v.events.length!==0||v.hasMore)))c.addIssue({code:'custom',message:'Invalid replay scope or cursor'});
+});
+export const M07PreferenceInput=z.strictObject({revision:z.number().int().min(0).max(2147483646),work:z.boolean(),approvals:z.boolean(),progress:z.boolean(),timezone:z.string().min(1).max(80).regex(/^[A-Za-z0-9_+\-/]+$/),quietStart:z.number().int().min(0).max(1439).nullable(),quietEnd:z.number().int().min(0).max(1439).nullable()}).refine(v=>(v.quietStart===null)===(v.quietEnd===null)&&(v.quietStart===null||v.quietStart!==v.quietEnd));
+export const M07Preferences=z.strictObject({revision:z.number().int().min(0).max(2147483647),work:z.boolean(),approvals:z.boolean(),progress:z.boolean(),timezone:z.string().min(1).max(80),quietStart:z.number().int().min(0).max(1439).nullable(),quietEnd:z.number().int().min(0).max(1439).nullable(),externalDelivery:z.literal('disabled')}).refine(v=>(v.quietStart===null)===(v.quietEnd===null)&&(v.quietStart===null||v.quietStart!==v.quietEnd));
+export const M07Inbox=z.strictObject({items:z.array(M07Event).max(100),unreadCount:Count,readCursor:Id.nullable(),retentionTruncated:z.boolean(),externalDelivery:z.literal('disabled')});
+export const M07Acknowledge=z.strictObject({cursor:Id});
+export const M07Dashboard=z.strictObject({employmentId:Id,execution:M03Execution,counts:z.record(M03TaskState,Count),tasks:z.array(M03TaskSummary).max(100),approvalProposals:Count,costs:z.strictObject({settledMicros:Micros,outstandingReservedMicros:Micros,uncertainRuns:Count}),cursor:Id.nullable()});

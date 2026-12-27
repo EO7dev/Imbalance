@@ -194,6 +194,8 @@ Acceptance:
 
 Dependencies: M03–M06.
 
+Development baseline implementation and release gating: [M07 implementation](M07-IMPLEMENTATION.md). External push and real sandbox remain independently gated.
+
 Build:
 - Mobile-first Home, Chat, Work, Employee and Studio navigation; role-specific screens, evidence drilldown, ranked leads, tasks, approvals, notification inbox and employment controls.
 - Durable messages and SSE reconnect cursor; streaming display is not source of truth. Follow-up questions retrieve briefing evidence and live data when permitted. Explicit task creation and cancellation with state feedback.
@@ -244,3 +246,5 @@ Do not ship with unresolved critical isolation or unauthorized side-effect failu
 ## D. Immediate first implementation
 
 Begin M01 only after reviewing the three planning documents. Validate managed database/auth, provider and search access, deployment cost and public/private repository boundaries before adding credentials. Create small module issues with acceptance criteria and dependencies when implementation begins. No dates promised: progress is gated by tests and real pilot outcomes, not arbitrary deadlines.
+
+**M08 development/release distinction:** [M08 contract](M08-IMPLEMENTATION.md) and [verification report](M08-VERIFICATION.md) define the additive private draft, blocked certified-hiring preflight, owner-scoped metadata export and recovery drill. Do not mark the invite-only release complete until real provider/sandbox, official certification, accepted employment agreements, actual two-employer pilot, reconciliation and operational gates are independently verified. Existing fixture checks are not substitutes.

@@ -35,7 +35,10 @@
     "test:e2e:m05": "playwright test --config playwright.m05.config.ts",
     "test:benchmark:m05": "node --import tsx scripts/m05-benchmark.mjs",
     "test:e2e:m06": "playwright test --config playwright.m06.config.ts",
-    "test:benchmark:m06": "node --import tsx scripts/m06-benchmark.mjs"
+    "test:benchmark:m06": "node --import tsx scripts/m06-benchmark.mjs",
+    "test:e2e:m07": "playwright test --config playwright.m07.config.ts",
+    "test:e2e:m08": "playwright test --config playwright.m08.config.ts",
+    "test:backup:m08": "node scripts/m08-backup-restore.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
