@@ -41,3 +41,20 @@
 .m03-section fieldset{min-inline-size:0;border:1px solid #41414c;border-radius:8px;padding:12px;margin:12px 0}
 .m03-section legend{font-size:.9rem;font-weight:600;padding:0 6px}
 .m03-section .m02-check{min-height:44px}
+
+/* M07: authoritative employment workspace; existing management cards remain intact. */
+.m07-workspace,.m07-workspace article,.m07-workspace .panel{min-width:0;overflow-wrap:anywhere}
+.m07-link{color:#c8ccff;text-decoration:underline;display:inline-flex;align-items:center;min-height:44px}
+.m07-nav{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
+.m07-nav [aria-current=page]{background:#a9adff;color:#13131b;border-color:#a9adff}
+.m07-runtime{border-color:#706f9d}
+.m07-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:10px}
+.m07-grid .m02-card{margin:0;display:flex;flex-direction:column;gap:6px}.m07-grid strong{font-size:1.4rem}
+.m07-workspace h3{font-weight:650;margin:18px 0 10px}
+.m07-workspace h4{font-weight:650;margin-top:12px}
+.m07-workspace textarea{width:100%;max-width:100%;padding:12px;border-radius:8px;border:1px solid #51515d;background:#111114;color:#fff;resize:vertical;font:inherit}
+.m07-workspace textarea:focus-visible{outline:2px solid #b5b9ff;outline-offset:3px}
+.m07-workspace pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font-size:.9rem}
+.m07-message{border:1px solid #41414c;padding:14px;border-radius:10px;margin:14px 0}
+.m07-workspace button{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+@media(max-width:520px){.m07-nav{gap:6px}.m07-nav button{flex:1 0 28%;padding:8px}.m07-grid{grid-template-columns:1fr 1fr}.m07-grid .m02-card{padding:10px}}
