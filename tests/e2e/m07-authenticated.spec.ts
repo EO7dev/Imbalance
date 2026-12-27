@@ -112,7 +112,8 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await employer.getByRole('link',{name:'← '+f.orgName,exact:true}).click();
   await expect(overview.getByLabel('Pending: 1')).toBeVisible();
   const pendingBand=overview.getByRole('region',{name:'Pending',exact:true});
-  await expect(pendingBand.getByText('Queued · not executed · Title unavailable',{exact:true})).toBeVisible();
+  await expect(pendingBand.getByText('Title unavailable',{exact:true})).toBeVisible();
+  await expect(pendingBand.getByRole('link',{name:/Queued · not executed · Title unavailable/})).toHaveCount(1);
   await expect(pendingBand.getByText('Substituted title',{exact:true})).toHaveCount(0);
   await overview.getByRole('button',{name:'Refresh work status'}).click();
   const pendingTask=overview.getByRole('link',{name:/Please clarify the submitted evidence/});

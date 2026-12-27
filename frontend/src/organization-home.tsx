@@ -12,6 +12,7 @@ import './organization-home.css';
 
 type Dashboard=z.infer<typeof C.M07Dashboard>;
 const taskLabels:Record<z.infer<typeof C.M03TaskState>,string>={queued:'Queued · not executed',running:'Running',submitted:'Submitted · not independently verified',failed:'Failed',cancelled:'Cancelled',reconciliation_required:'Outcome uncertain · reconcile'};
+const compactTaskLabels:Record<z.infer<typeof C.M03TaskState>,string>={queued:'Queued',running:'Running',submitted:'Submitted',failed:'Failed',cancelled:'Cancelled',reconciliation_required:'Uncertain'};
 const kindLabels:Record<z.infer<typeof C.M03EventKind>,string>={assignment:'Assignment',message:'Message',scheduled:'Scheduled work'};
 const selectLabels:Record<C.Employment['status'],string>={active:'Active employment',suspended:'Suspended',terminated:'Terminated'};
 const formatDate=(s:string)=>new Date(s).toLocaleDateString(undefined,{month:'short',day:'numeric'});
@@ -68,12 +69,17 @@ function TaskRow({api,employment,task,messageTitle,messageUnavailable}:{api:Api;
  // No raw deliverables, progress, payloads or credentials are retained by
  // this summary query: only its exact verified display title is returned.
  const title=task.kind==='message'?messageTitle||kindLabels.message:(!detail.error&&detail.data)||kindLabels[task.kind];const titleUnavailable=task.kind==='message'?messageUnavailable:!!detail.error;
- return <li ref={rowRef} onFocus={()=>setEntered(true)} onPointerEnter={()=>setEntered(true)}><Link className="home-task" to={workRoute(employment,task.id)}><span className="task-copy"><strong className="task-title">{title}</strong><span className="task-meta">{taskLabels[task.state]}{task.cancelRequested&&task.state!=='cancelled'?' · Cancellation requested':''}{titleUnavailable?' · Title unavailable':''}</span><time dateTime={task.updatedAt}>{formatDate(task.updatedAt)}</time></span><span className="task-detail-link">View details</span></Link></li>;
+ const cancellation=task.cancelRequested&&task.state!=='cancelled';
+ const fullStatus=taskLabels[task.state]+(cancellation?' · Cancellation requested':'')+(titleUnavailable?' · Title unavailable':'');
+ const compactStatus=cancellation&&(task.state==='queued'||task.state==='running')?'Cancel requested':compactTaskLabels[task.state];
+ const displayTitle=titleUnavailable?'Title unavailable':title;
+ const date=formatDate(task.updatedAt);
+ return <li ref={rowRef} onFocus={()=>setEntered(true)} onPointerEnter={()=>setEntered(true)}><Link className="home-task" to={workRoute(employment,task.id)} aria-label={`${title} · ${fullStatus} · ${date} · View details`}><strong className="task-title" title={titleUnavailable?title+' · Title unavailable':title}>{displayTitle}</strong><span className="task-meta" title={fullStatus}>{compactStatus}</span><span className="task-detail-link">View details</span><time dateTime={task.updatedAt}>{date}</time></Link></li>;
 }
 function GroupBand({api,employment,d,group,messageTitles,messagesResolved}:{api:Api;employment:C.Employment;d:Dashboard;group:typeof groups[number];messageTitles:Record<string,string>|undefined;messagesResolved:boolean}){
  const count=group.states.reduce((sum,state)=>sum+d.counts[state],0);
  const rows=workGroupRecords(d.tasks,group.id);const Icon=group.id==='incomplete'?CircleAlert:group.id==='pending'?Clock3:CheckCircle2;
- return <section className={`work-band band-${group.id}`} aria-label={group.label}><div className="band-header"><span className="band-icon"><Icon aria-hidden="true"/></span><div className="band-heading"><h3>{group.label}</h3>{group.id==='submitted'&&<p className="muted">Submitted, not independently verified.</p>}</div><strong className="band-count" aria-label={`${group.label}: ${count}`}>{count}</strong></div>
+ return <section className={`work-band band-${group.id}`} aria-label={group.label}><div className="band-header"><span className="band-icon"><Icon aria-hidden="true"/></span><div className="band-heading"><h3>{group.label} <strong className="band-count" aria-label={`${group.label}: ${count}`}>{count}</strong></h3>{group.id==='submitted'&&<p className="muted">Submitted, not independently verified.</p>}</div></div>
  {rows.length>0?<ul className="task-list" tabIndex={0} aria-label={`${group.label} tasks`}>{rows.map(t=><TaskRow key={t.id+':'+t.eventId+':'+t.pinId} api={api} employment={employment} task={t} messageTitle={messageTitles?.[t.id]} messageUnavailable={messagesResolved&&!messageTitles?.[t.id]}/>)}</ul>:count>0?<p className="band-note">Earlier records are outside the recent work window.</p>:<p className="band-note">{group.id==='incomplete'?'No incomplete work.':group.id==='pending'?'No pending work.':'No submitted work.'}</p>}
  {count>rows.length&&rows.length>0&&<p className="band-note">{rows.length} of {count} records in the recent work window.</p>}
  </section>;

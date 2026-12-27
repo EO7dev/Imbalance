@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {fixture,login,openOrg,layout} from './m07-fixture.js';
 
-test('UI02 named employee and spatial work ledger and direct detail links',async({page},testInfo)=>{
+test('UI02 named employee and compact spatial status rows and direct detail links',async({page},testInfo)=>{
  const f=await fixture(testInfo.project.name);
  try{
   const base='/api/v1/organizations/'+f.org+'/employments/'+f.employment;
@@ -26,9 +26,10 @@ test('UI02 named employee and spatial work ledger and direct detail links',async
    await expect(category).toHaveCSS('border-bottom-width','0px');
    await expect(category.locator('.band-count')).toHaveCSS('border-top-width','0px');
    await expect(category.locator('.task-list li').first()).toHaveCSS('border-bottom-width','0px');
-   const geometry=await category.evaluate(el=>{const header=el.querySelector('.band-header')!.getBoundingClientRect(),list=el.querySelector('.task-list')!.getBoundingClientRect(),count=el.querySelector('.band-count')!,heading=el.querySelector('h3')!;return {sideBySide:list.left>header.right,stacked:list.top>=header.bottom,ratio:parseFloat(getComputedStyle(count).fontSize)/parseFloat(getComputedStyle(heading).fontSize)}});
-   expect(geometry.ratio).toBeGreaterThan(1.5);
-   if(testInfo.project.name==='desktop')expect(geometry.sideBySide).toBe(true);else expect(geometry.stacked).toBe(true);
+   const geometry=await category.evaluate(el=>{const header=el.querySelector('.band-header')!.getBoundingClientRect(),list=el.querySelector('.task-list')!.getBoundingClientRect(),count=el.querySelector('.band-count')!,heading=el.querySelector('h3')!,row=el.querySelector('.home-task')!,title=row.querySelector('.task-title')!.getBoundingClientRect(),status=row.querySelector('.task-meta')!.getBoundingClientRect(),link=row.querySelector('.task-detail-link')!.getBoundingClientRect(),date=row.querySelector('time')!.getBoundingClientRect();return {stacked:list.top>=header.bottom,aligned:list.left===header.left,ratio:parseFloat(getComputedStyle(count).fontSize)/parseFloat(getComputedStyle(heading).fontSize),firstLine:Math.abs(title.top-status.top)<8&&Math.abs(status.top-link.top)<8&&title.right<=status.left&&status.right<=link.left,onlyDateBelow:date.top>=Math.max(title.bottom,status.bottom,link.bottom)}});
+   expect(geometry.stacked&&geometry.aligned).toBe(true);
+   expect(geometry.ratio).toBeLessThan(1);
+   expect(geometry.firstLine&&geometry.onlyDateBelow).toBe(true);
   }
   expect(await overview.locator('.work-bands').evaluate(el=>parseFloat(getComputedStyle(el).rowGap))).toBeGreaterThanOrEqual(32);
   await expect(incomplete.locator('.task-list li')).toHaveCount(7);
@@ -37,7 +38,8 @@ test('UI02 named employee and spatial work ledger and direct detail links',async
   await expect(completed.locator('.task-list li')).toHaveCount(1);
   await expect(pending.getByText('Prepare a market intelligence briefing.',{exact:true})).toBeVisible();
   await expect(completed.getByText('Review competitor positioning.',{exact:true})).toBeVisible();
-  await expect(completed.getByText('Submitted · not independently verified',{exact:true})).toBeVisible();
+  await expect(completed.getByText('Submitted',{exact:true})).toBeVisible();
+  await expect(completed.getByRole('link',{name:/Submitted · not independently verified/})).toHaveCount(1);
   await expect(completed.getByText('Cancelled',{exact:true})).toHaveCount(0);
   const scroll=incomplete.getByRole('list',{name:'Incomplete tasks'});
   await expect.poll(()=>scroll.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
