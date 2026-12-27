@@ -44,3 +44,20 @@ export function providerClearance(raw:unknown,pem:string,policyDigest:string,now
   new Set(c.providers).size!==c.providers.length)throw Error('Invalid provider clearance');
  return c;
 }
+
+const Trial=z.strictObject({runId:Id,receipt:digest,caseDigest:digest,passed:z.literal(true),
+ isolationVerified:z.literal(true),budgetVerified:z.literal(true),independentReadback:z.literal(true)});
+const Evaluation=z.strictObject({kind:z.literal('imbalance.independent.v1'),evaluationId:Id,bindingDigest:digest,
+ issuedAt:timestamp,expiresAt:timestamp,suite:digest,evaluator:digest,evidence:digest,
+ heldOut:z.literal(true),securityIncidents:z.literal(0),trials:z.array(Trial).min(6).max(32)});
+export function independentReport(raw:unknown,pem:string,suite:string,evaluator:string,now=Date.now()){
+ const signed=envelope.parse(raw);
+ const report=verified(Evaluation,signed,pem);
+ const cases=new Map<string,number>();
+ for(const t of report.trials)cases.set(t.caseDigest,(cases.get(t.caseDigest)??0)+1);
+ if(report.suite!==suite||report.evaluator!==evaluator||report.issuedAt>now||report.expiresAt<=now||
+ report.expiresAt-report.issuedAt>30*86400000||cases.size<3||[...cases.values()].some(n=>n<2)||
+ new Set(report.trials.map(t=>t.runId)).size!==report.trials.length||
+ new Set(report.trials.map(t=>t.receipt)).size!==report.trials.length)throw Error('Insufficient independent evidence');
+ return signed;
+}

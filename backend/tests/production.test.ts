@@ -26,3 +26,14 @@ test('managed provider list is policy bound, signed and short-lived',()=>{
  assert.throws(()=>providerClearance(signed(data),pem,'b'.repeat(64),now));
  for(const providers of [['other'],['google','google']])assert.throws(()=>providerClearance(signed({...data,providers}),pem,policyDigest,now));
 });
+
+import {independentReport} from '../src/infrastructure/attestations.js';
+test('P04 independent report refuses reused trials, insufficient repeats and adverse results',()=>{
+ const trials=Array.from({length:6},(_,i)=>({runId:randomUUID(),receipt:String(i).repeat(64),caseDigest:String(i%3).repeat(64),passed:true,isolationVerified:true,budgetVerified:true,independentReadback:true}));
+ const data={kind:'imbalance.independent.v1',evaluationId:randomUUID(),bindingDigest:policyDigest,issuedAt:now,expiresAt:now+1000,
+  suite:'b'.repeat(64),evaluator:'c'.repeat(64),evidence:'d'.repeat(64),heldOut:true,securityIncidents:0,trials};
+ const check=(v:unknown)=>independentReport(signed(v),pem,data.suite,data.evaluator,now);
+ assert.ok(check(data));
+ for(const bad of [{issuedAt:now+1},{heldOut:false},{securityIncidents:1},{suite:policyDigest},{trials:trials.slice(1)},
+  {trials:[trials[1],...trials.slice(1)]},{trials:[{...trials[0],passed:false},...trials.slice(1)]}])assert.throws(()=>check({...data,...bad}));
+});

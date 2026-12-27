@@ -23,3 +23,8 @@ export const M08HireIntent=z.strictObject({expectedRevision:Rev.min(1),bindingDi
 export const M08Readiness=z.strictObject({productionReady:z.literal(false),certification:z.literal('blocked'),sandbox:z.literal('blocked'),provider:z.literal('blocked'),pilot:z.literal('blocked'),reason:z.literal('independent_live_verification_required')});
 const Natural=z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 export const M08Export=z.strictObject({organizationId:Id,employmentId:Id,status:z.enum(['active','suspended','terminated']),revision:z.number().int().positive(),scope:z.literal('employment_metadata_only'),tasks:z.array(M03TaskSummary).max(100),truncated:z.boolean(),costs:z.strictObject({settledMicros:Natural,outstandingReservedMicros:Natural,uncertainRuns:Natural,unconfirmedCleanup:Natural}),createdAt:M05Timestamp});
+
+export const P05Review=z.strictObject({inviteId:Id,agentId:Id,certificateId:Id,bindingDigest:M05Digest,
+ expectedRevision:Rev.min(1),terms:M08Terms,termsDigest:M05Digest,expiresAt:M05Timestamp});
+export const P05Invitation=z.strictObject({inviteId:Id});
+export const P05Accepted=z.strictObject({employmentId:Id});

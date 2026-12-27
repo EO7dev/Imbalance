@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import type {FastifyInstance,FastifyRequest} from 'fastify';
 import {sql} from 'drizzle-orm';
 import {z} from 'zod';
@@ -14,6 +15,20 @@ export function registerM08(app:FastifyInstance,actor:Actor){
  const path='/api/v1/agents/:id/private-listing';
  app.get(path,req=>actor(req,async q=>{const p=parse(Agent,req.params);return one(C.M08Listings,await q(sql`SELECT imbalance.m08_listings(${p.id}::uuid) AS result`));}));
  app.post(path,req=>actor(req,async q=>{const p=parse(Agent,req.params),b=parse(C.M08ListingCommand,req.body),k=parse(C.Id,req.headers['idempotency-key']);return one(C.M08Listing,await q(sql`SELECT imbalance.m08_listing_command(${p.id}::uuid,${k}::uuid,${JSON.stringify(b)}::jsonb) AS result`));}));
- app.post(path+'/hire',req=>actor(req,async q=>{const p=parse(Agent,req.params),b=parse(C.M08HireIntent,req.body);parse(C.Id,req.headers['idempotency-key']);const intent={expectedRevision:b.expectedRevision,bindingDigest:b.bindingDigest,certificateId:b.certificateId};await q(sql`SELECT imbalance.m08_hire_preflight(${p.id}::uuid,${JSON.stringify(intent)}::jsonb)`);throw new Fault('UNAVAILABLE');}));
+ app.post(path+'/hire',req=>actor(req,async q=>{
+  const p=parse(Agent,req.params),b=parse(C.M08HireIntent,req.body),key=parse(C.Id,req.headers['idempotency-key']);
+  const hash=createHash('sha256').update(b.consentCode,'ascii').digest('hex');
+  return one(C.P05Invitation,await q(sql`SELECT jsonb_build_object('inviteId',imbalance.p05_offer(${p.id}::uuid,${key}::uuid,${b.expectedRevision},${b.bindingDigest},${b.certificateId}::uuid,${hash})) AS result`));
+ }));
+ const review='/api/v1/organizations/:orgId/invites/:inviteId/terms';
+ const params=z.strictObject({orgId:C.Id,inviteId:C.Id});
+ app.get(review,req=>actor(req,async q=>{
+  const p=parse(params,req.params);
+  return one(C.P05Review.nullable(),await q(sql`SELECT imbalance.p05_review(${p.orgId}::uuid,${p.inviteId}::uuid) AS result`));
+ }));
+ app.post(review,req=>actor(req,async q=>{
+  const p=parse(params,req.params),b=parse(C.P05Review,req.body);
+  return one(C.P05Accepted,await q(sql`SELECT jsonb_build_object('employmentId',imbalance.p05_accept(${p.orgId}::uuid,${p.inviteId}::uuid,${JSON.stringify(b)}::jsonb)) AS result`));
+ }));
  app.get('/api/v1/organizations/:orgId/employments/:employmentId/export',req=>actor(req,async q=>{const p=parse(Emp,req.params);return one(C.M08Export,await q(sql`SELECT imbalance.m08_export(${p.orgId}::uuid,${p.employmentId}::uuid) AS result`));}));
 }

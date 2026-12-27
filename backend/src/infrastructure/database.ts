@@ -14,6 +14,7 @@ export function createDatabase(connectionString:string){
      ('imbalance.actor_id()'),('imbalance.is_owner(uuid)'),('imbalance.is_member(uuid)'),
      ('imbalance.register_actor()'),('imbalance.create_organization(text,uuid)'),
      ('imbalance.create_agent(text,uuid)'),('imbalance.revoke_invite(uuid)'),
+     ('imbalance.p05_offer(uuid,uuid,integer,text,uuid,text)'),('imbalance.p05_review(uuid,uuid)'),('imbalance.p05_accept(uuid,uuid,jsonb)'),
      ('imbalance.accept_invite(uuid,uuid)'),('imbalance.transition_employment(uuid,uuid,text,integer)'),
      ('imbalance.issue_offer_consent(uuid,uuid,text,uuid)'),('imbalance.issue_member_consent(uuid,text,uuid)'),
      ('imbalance.offer_employment_with_consent(uuid,text,uuid)'),('imbalance.grant_member_with_consent(uuid,text,uuid)'),

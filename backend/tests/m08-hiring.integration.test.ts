@@ -79,6 +79,27 @@ try{
   assert.equal(response.statusCode,503);assert.equal(response.json().error.code,'UNAVAILABLE');
   assert.equal((await owner.query('SELECT consumed_at FROM imbalance.offer_consents WHERE organization_id=$1 AND agent_id=$2',[consentOrg,agent])).rows[0]?.consumed_at,null);
   assert.equal((await owner.query('SELECT count(*)::int n FROM imbalance.hiring_invites WHERE agent_id=$1',[agent])).rows[0]?.n,before);
+  // Synthetic operator receipt only in this disposable database.
+  const report={kind:'imbalance.independent.v1',evaluationId:evaluation.id,bindingDigest:first.bindingDigest,
+   issuedAt:Date.now(),expiresAt:Date.now()+60000,suite:hash('suite'),evaluator:hash('evaluator'),evidence:hash(randomUUID())};
+  await assert.rejects(()=>app(creator,'SELECT imbalance.p04_import($1,$2) v',[json(report),'A'.repeat(86)]),/permission denied/);
+  const certificateId=id((await owner.query('SELECT imbalance.p04_import($1,$2) v',[json(report),'A'.repeat(86)])).rows[0]?.v);
+  const request=randomUUID();
+  const send=async()=>http.inject({method:'POST',url:'/api/v1/agents/'+agent+'/private-listing/hire',headers:{authorization:'Bearer '+await token(creator),'idempotency-key':request},payload:{...b,certificateId,consentCode}});
+  const sent=await send();assert.equal(sent.statusCode,200,sent.body);
+  const invite=sent.json().inviteId;assert.equal((await send()).json().inviteId,invite);
+  const url='/api/v1/organizations/'+consentOrg+'/invites/'+invite+'/terms';
+  const headers={authorization:'Bearer '+await token(A)};
+  assert.equal((await http.inject({method:'GET',url,headers:{authorization:'Bearer '+await token(B)}})).statusCode,404);
+  const review=await http.inject({method:'GET',url,headers});assert.equal(review.statusCode,200,review.body);
+  const offer=review.json();assert.equal(offer.certificateId,certificateId);
+  await assert.rejects(()=>app(A,'SELECT imbalance.accept_invite($1,$2) v',[invite,consentOrg]),/UNAVAILABLE/);
+  const accept=(payload:Record<string,unknown>)=>http.inject({method:'POST',url,headers,payload});
+  assert.equal((await accept({...offer,termsDigest:hash('changed')})).statusCode,409);
+  const accepted=await accept(offer);assert.equal(accepted.statusCode,200,accepted.body);
+  assert.equal((await accept(offer)).json().employmentId,accepted.json().employmentId);
+  await owner.query("INSERT INTO imbalance.m06_certificate_revocations(certificate_id,reason) VALUES($1,'authority_revoked')",[certificateId]);
+  assert.equal((await send()).statusCode,503);
   await assert.rejects(()=>command(creator,agent,{kind:'withdraw',expectedRevision:1}),/STALE_REVISION/);
   const withdrawn=M08Listing.parse(await command(creator,agent,{kind:'withdraw',expectedRevision:2}));assert.equal(withdrawn.status,'withdrawn');assert.equal(withdrawn.revision,3);
   await assert.rejects(()=>preflight(creator,{...b,expectedRevision:3}),/INVALID_TRANSITION/);
