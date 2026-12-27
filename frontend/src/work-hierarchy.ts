@@ -1,5 +1,5 @@
 import type {M03TaskSummary} from '@imbalance/contracts';
-/** The server's dashboard is ordered newest first. Select a bounded preview
+/** The server's dashboard is ordered newest first. Group the bounded snapshot
  * without inventing task priority; reconciliation is the one deliberate
  * exception because an unknown effect must be inspected before replay. */
 function orderedWork(tasks:readonly M03TaskSummary[],states:readonly M03TaskSummary['state'][],prioritizeReconciliation:boolean):M03TaskSummary[]{
@@ -7,7 +7,6 @@ function orderedWork(tasks:readonly M03TaskSummary[],states:readonly M03TaskSumm
  if(!prioritizeReconciliation)return matching;
  return [...matching.filter(task=>task.state==='reconciliation_required'),...matching.filter(task=>task.state!=='reconciliation_required')];
 }
-export function selectRecentWork(tasks:readonly M03TaskSummary[],states:readonly M03TaskSummary['state'][],prioritizeReconciliation:boolean):M03TaskSummary[]{return orderedWork(tasks,states,prioritizeReconciliation).slice(0,3);}
 
 export type WorkGroup='incomplete'|'pending'|'submitted';
 export const workGroups:ReadonlyArray<{id:WorkGroup;label:string;states:ReadonlyArray<M03TaskSummary['state']>}>= [

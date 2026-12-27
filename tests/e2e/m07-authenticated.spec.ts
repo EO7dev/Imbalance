@@ -1,7 +1,7 @@
 import {test,expect,devices} from '@playwright/test';
 import {randomUUID} from "node:crypto";
 import * as C from '@imbalance/contracts';
-import {selectRecentWork} from '../../frontend/src/work-hierarchy.js';
+import {workGroupRecords} from '../../frontend/src/work-hierarchy.js';
 
 import {fixture,login,openOrg,layout} from './m07-fixture.js';
 
@@ -27,8 +27,8 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await expect(overview.getByLabel('Completed execution: 1')).toBeVisible();
   await expect(overview.getByLabel('Incomplete: 4')).toBeVisible();
   const incomplete=overview.getByRole('region',{name:'Incomplete',exact:true});
-  await expect(incomplete.locator('.task-list li')).toHaveCount(3);
-  await expect(incomplete.getByRole('button',{name:'View incomplete details'})).toBeVisible();
+  await expect(incomplete.locator('.task-list li')).toHaveCount(4);
+  await expect(incomplete.getByRole('link',{name:/View details/})).toHaveCount(4);
   await expect(overview.getByText('Submitted, not independently verified.',{exact:true})).toBeVisible();
   await expect(overview.getByText('Execution unavailable',{exact:true})).toBeVisible();
   const node=tree.getByRole('button',{name:new RegExp(f.agentName)});await layout(employer,node);
@@ -181,6 +181,6 @@ test('UI02 mixed task states preserve server recency except unresolved reconcili
  const queued=row('queued',27),running1=row('running',26),running2=row('running',25),running3=row('running',24);
  const cancelled=row('cancelled',23),failed=row('failed',22),cancelled2=row('cancelled',21),uncertain=row('reconciliation_required',20);
  const records=[queued,running1,running2,running3,cancelled,failed,cancelled2,uncertain];
- expect(selectRecentWork(records,['running','queued'],false).map(t=>t.id)).toEqual([queued.id,running1.id,running2.id]);
- expect(selectRecentWork(records,['reconciliation_required','failed','cancelled'],true).map(t=>t.id)).toEqual([uncertain.id,cancelled.id,failed.id]);
+ expect(workGroupRecords(records,'pending').map(t=>t.id)).toEqual([queued.id,running1.id,running2.id,running3.id]);
+ expect(workGroupRecords(records,'incomplete').map(t=>t.id)).toEqual([uncertain.id,cancelled.id,failed.id,cancelled2.id]);
 });

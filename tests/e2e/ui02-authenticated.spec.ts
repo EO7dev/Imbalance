@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {fixture,login,openOrg,layout} from './m07-fixture.js';
 
-test('UI02 named employee and distinct paged status disclosures',async({page},testInfo)=>{
+test('UI02 named employee and neutral scrollable task status and direct detail links',async({page},testInfo)=>{
  const f=await fixture(testInfo.project.name);
  try{
   const base='/api/v1/organizations/'+f.org+'/employments/'+f.employment;
@@ -19,54 +19,47 @@ test('UI02 named employee and distinct paged status disclosures',async({page},te
   await expect(pending.getByLabel('Pending: 1')).toBeVisible();
   await expect(completed.getByLabel('Completed execution: 1')).toBeVisible();
   expect(await completed.locator('.band-count').evaluate(el=>getComputedStyle(el).color)).toBe('rgb(34, 102, 69)');
+  const surface=await overview.evaluate(el=>getComputedStyle(el).backgroundColor);
   const tones=await Promise.all([incomplete,pending,completed].map(el=>el.evaluate(e=>getComputedStyle(e).backgroundColor)));
-  expect(new Set(tones).size).toBe(3);
-  await expect(incomplete.getByText('Inspect repository evidence',{exact:true})).toBeVisible();
-  await expect(pending.getByText('Prepare a market intelligence briefing.',{exact:true})).toBeVisible();
-  const show=incomplete.getByRole('button',{name:'View incomplete details'});
-  await layout(page,show);
-  await expect(show).toHaveAttribute('aria-expanded','false');
-  await expect(incomplete.locator('.task-list li')).toHaveCount(3);
-  if(process.env.UI02_PREVIEW==='1')await page.locator('.organization-overview').screenshot({path:testInfo.outputPath('ui02-refined.png')});
-  await show.focus();await show.press('Enter');
-  await expect(incomplete.getByRole('button',{name:'Hide incomplete details'})).toHaveAttribute('aria-expanded','true');
-  await expect(incomplete.locator('.task-list li')).toHaveCount(6);
-  await expect(incomplete.getByText('Cancelled',{exact:true})).toHaveCount(6);
-  await expect(incomplete.getByText('Compare candidate suppliers',{exact:true})).toBeVisible();
-  await incomplete.getByRole('button',{name:'Next incomplete page'}).click();
-  await expect(incomplete.locator('.task-list li')).toHaveCount(1);
-  await expect(incomplete.getByText('Page 2 of 2',{exact:true})).toBeVisible();
-  await expect(incomplete.getByRole('button',{name:'Next incomplete page'})).toBeDisabled();
-  await expect(incomplete.getByText('Review research sources',{exact:true})).toBeVisible();
-  const before=titleReads.length;
-  await incomplete.getByRole('button',{name:'Previous incomplete page'}).click();
-  await expect(incomplete.locator('.task-list li')).toHaveCount(6);
-  await expect(incomplete.getByText('Inspect repository evidence',{exact:true})).toBeVisible();
-  expect(titleReads.length).toBe(before);
-  await completed.getByRole('button',{name:'View completed execution details'}).click();
-  await expect(incomplete.locator('.task-list li')).toHaveCount(3);
+  expect(tones).toEqual([surface,surface,surface]);
+  await expect(incomplete.locator('.band-count')).toHaveCSS('border-top-style','solid');
+  await expect(incomplete.locator('.task-list li')).toHaveCount(7);
+  await expect(incomplete.getByRole('link',{name:/View details/})).toHaveCount(7);
+  await expect(pending.locator('.task-list li')).toHaveCount(1);
   await expect(completed.locator('.task-list li')).toHaveCount(1);
+  await expect(pending.getByText('Prepare a market intelligence briefing.',{exact:true})).toBeVisible();
   await expect(completed.getByText('Review competitor positioning.',{exact:true})).toBeVisible();
   await expect(completed.getByText('Submitted · not independently verified',{exact:true})).toBeVisible();
   await expect(completed.getByText('Cancelled',{exact:true})).toHaveCount(0);
-  if(process.env.UI02_PREVIEW==='1')await page.locator('.organization-overview').screenshot({path:testInfo.outputPath('ui02-completed-expanded.png')});
-  await pending.getByRole('button',{name:'View pending details'}).click();
-  await expect(pending.locator('.task-list li')).toHaveCount(1);
-  await expect(pending.getByText('Prepare a market intelligence briefing.',{exact:true})).toBeVisible();
-  await expect(pending.getByText('Cancelled',{exact:true})).toHaveCount(0);
-  await expect(completed.getByRole('button',{name:'View completed execution details'})).toHaveAttribute('aria-expanded','false');
-  await pending.getByRole('button',{name:'Hide pending details'}).click();
-  await expect(pending.getByRole('button',{name:'View pending details'})).toHaveAttribute('aria-expanded','false');
+  const scroll=incomplete.getByRole('list',{name:'Incomplete tasks'});
+  await expect.poll(()=>scroll.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+  await expect(incomplete.getByText('Inspect repository evidence',{exact:true})).toBeVisible();
+  expect(new Set(titleReads).size).toBeLessThan(7);
+  const first=incomplete.getByRole('link',{name:/Inspect repository evidence/});
+  await layout(page,first);
+  await expect(first.locator('.task-detail-link')).toHaveCSS('color','rgb(22, 85, 168)');
+  await expect(first.locator('.task-detail-link')).toHaveText('View details');
+  const header=overview.locator('.overview-heading');
+  await expect(header.getByRole('link',{name:'View all work'})).toBeVisible();
+  await expect(overview.getByRole('link',{name:'View all work'})).toHaveCount(1);
+  if(process.env.UI02_PREVIEW==='1')await page.locator('.organization-overview').screenshot({path:testInfo.outputPath('ui02-refined.png')});
+  // Reach the last record with a keyboard scroll, no category pagination.
+  await scroll.focus();await scroll.press('End');
+  await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+  await expect(incomplete.getByText('Review research sources',{exact:true})).toBeInViewport();
+  await expect(incomplete.getByRole('link',{name:/Review research sources/})).toBeVisible();
+  await scroll.press('Home');
+  await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBe(0);
+  await expect(incomplete.getByText('Inspect repository evidence',{exact:true})).toBeInViewport();
+  expect(titleReads.filter(p=>p===titleReads[0])).toHaveLength(1);
   await page.evaluate(()=>document.documentElement.style.fontSize='200%');
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBe(0);
   await page.evaluate(()=>document.documentElement.style.removeProperty('font-size'));
-  // Full list is a separate navigation affordance, not another inline toggle.
-  await completed.getByRole('link',{name:'Open full completed execution list'}).click();
+  // Task-level blue links open the exact master-detail record immediately.
+  await completed.getByRole('link',{name:/Review competitor positioning.*View details/}).click();
   const list=page.getByRole('region',{name:'Work records'}).getByRole('region',{name:'Task list',exact:true});
   const details=page.getByRole('region',{name:'Task details'});
-  await expect(list.getByRole('button',{name:'Completed execution',exact:true})).toHaveAttribute('aria-pressed','true');
-  await expect(list.locator('.work-list-record')).toHaveCount(1);
-  await list.getByRole('button',{name:'Inspect work: Review competitor positioning.'}).click();
+  await expect(list.getByRole('button',{name:'All work',exact:true})).toHaveAttribute('aria-pressed','true');
   await expect(details.getByRole('heading',{name:'Task evidence'})).toBeVisible();
   await expect(details.getByText(f.evidence,{exact:true})).toBeVisible();
   await expect(details.getByRole('button',{name:'Back to tasks'})).toBeVisible();
@@ -93,6 +86,10 @@ test('UI02 named employee and distinct paged status disclosures',async({page},te
   await page.evaluate(()=>document.documentElement.style.fontSize='200%');
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBe(0);
   await page.evaluate(()=>document.documentElement.style.removeProperty('font-size'));
+  await page.getByRole('link',{name:'← '+f.orgName,exact:true}).click();
+  await expect(page.getByRole('article',{name:'Selected employee work status'})).toBeVisible();
+  await page.getByRole('article',{name:'Selected employee work status'}).getByRole('link',{name:'View all work'}).click();
+  await expect(page.getByRole('region',{name:'Task list',exact:true}).getByRole('button',{name:'All work',exact:true})).toHaveAttribute('aria-pressed','true');
   await page.getByRole('link',{name:'← '+f.orgName,exact:true}).click();
   await expect(page.getByRole('article',{name:'Selected employee work status'})).toBeVisible();
   const guessed='00000000-0000-4000-8000-000000000001';
