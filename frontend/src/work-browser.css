@@ -2,3 +2,31 @@
 @media(max-width:56rem){.work-browser{grid-template-columns:minmax(0,1fr)}.work-detail-active{grid-row:1}.work-browser-detail:not(.work-detail-active){display:none}}
 @media(prefers-reduced-motion:reduce){.work-list-record{transition:none}}
 .work-criterion{border-left:2px solid var(--line);padding-left:var(--s2);margin-block:var(--s1);overflow-wrap:anywhere}
+
+/* The evidence sheet reads like a work receipt, not a log viewer. */
+.task-evidence{min-width:0;display:grid;gap:var(--s4);padding:var(--s2);overflow-wrap:anywhere}
+.task-evidence>h3{margin:0;font-size:var(--type-body);color:var(--muted);font-weight:600}
+.evidence-head{display:grid;gap:var(--s2);min-width:0;padding-bottom:var(--s3);border-bottom:1px solid var(--line)}
+.evidence-kind,.evidence-head time{color:var(--muted);font-size:.875rem}.evidence-title{font-size:var(--type-subhead);line-height:1.24;margin:0;font-weight:700;white-space:pre-wrap}
+.evidence-outcome{display:flex;align-items:flex-start;gap:var(--s3);padding:var(--s3);border-radius:.75rem;background:var(--surface-soft);border-left:3px solid var(--control-line);min-width:0}
+.evidence-outcome svg{width:1.5rem;height:1.5rem;flex:none}.evidence-outcome strong{font-size:var(--type-body)}.evidence-outcome p{margin:var(--s1) 0 0;color:var(--ink)}
+.evidence-outcome[data-tone=pending]{background:var(--warning-bg);border-color:var(--warning);color:var(--warning)}
+.evidence-outcome[data-tone=submitted]{background:var(--success-bg);border-color:var(--success);color:var(--success)}
+.evidence-outcome[data-tone=failure]{background:var(--danger-bg);border-color:var(--danger);color:var(--danger)}
+.evidence-note{border-left:3px solid var(--warning);padding-left:var(--s3);color:var(--warning)}
+.evidence-section{min-width:0;border-bottom:1px solid var(--line);padding-bottom:var(--s4)}
+.evidence-section-heading{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);min-width:0}
+.evidence-section-heading h4{display:flex;align-items:center;gap:var(--s2);margin:0;font-size:var(--type-body)}.evidence-section-heading svg{width:1.125rem;height:1.125rem;flex:none}
+.evidence-section-heading>span{color:var(--muted);font-variant-numeric:tabular-nums;font-size:.875rem}
+.evidence-deliverable{background:var(--surface-soft);border-radius:.75rem;margin-top:var(--s3);padding:var(--s3);min-width:0}
+.evidence-deliverable>strong{font-size:var(--type-body)}
+.evidence-content{font-family:inherit;line-height:1.55;margin:var(--s3) 0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:28rem;overflow:auto}
+.evidence-deliverable details,.evidence-technical{font-size:.875rem;color:var(--muted)}.evidence-deliverable summary,.evidence-technical summary{min-height:44px;display:flex;align-items:center;gap:var(--s2);font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.evidence-deliverable button{margin-top:var(--s2)}
+.evidence-criteria{list-style:disc;padding-left:1.25rem;margin:var(--s3) 0 0}.evidence-criteria li{padding-block:var(--s1)}
+.evidence-timeline{list-style:none;margin:var(--s3) 0 0;padding:0 0 0 var(--s3);border-left:1px solid var(--line)}.evidence-timeline li{position:relative;white-space:pre-wrap;padding:0 0 var(--s3) var(--s2)}.evidence-timeline li::before{content:'';position:absolute;left:calc(-1 * var(--s3) - 4px);top:.55em;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.evidence-run{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--s2);padding:var(--s3) 0}.evidence-run>span:first-child{display:grid;gap:var(--s1)}.evidence-run .muted{font-size:.875rem}
+.evidence-technical pre{font-size:.875rem}
+.tasks-heading{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:var(--s2)}.tasks-heading h2{margin:0}
+.task-create{margin-top:var(--s4);padding:var(--s4);border:1px solid var(--line);border-radius:.75rem;background:var(--surface-soft)}.task-create h3,.task-schedule-heading{display:flex;align-items:center;gap:var(--s2)}.task-create h3{margin-top:0}.task-create h3 svg,.task-schedule-heading svg{width:1.25rem;height:1.25rem;flex:none}
+@media(max-width:40rem){.task-evidence{padding:0}.evidence-outcome{padding:var(--s3)}.task-create{padding:var(--s3)}}

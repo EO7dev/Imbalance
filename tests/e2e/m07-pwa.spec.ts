@@ -35,6 +35,12 @@ test('registered workspace shell fails closed on offline reload without storing 
   await expect(page.getByRole('heading',{name:"You're offline."})).toBeVisible();
   expect(await page.locator('body').innerText()).not.toContain('00000000-0000-4000-8000-000000000001');
   expect(await page.evaluate(()=>caches.keys())).toEqual([]);
+  const manageResult=await page.goto('/org/00000000-0000-4000-8000-000000000001/manage');
+  expect(manageResult?.status()).toBe(503);
+  expect(manageResult?.fromServiceWorker()).toBe(true);
+  await expect(page.getByRole('heading',{name:"You're offline."})).toBeVisible();
+  expect(await page.locator('body').innerText()).not.toContain('00000000-0000-4000-8000-000000000001');
+  expect(await page.evaluate(()=>caches.keys())).toEqual([]);
  }finally{
   await context.setOffline(false);
  }

@@ -95,8 +95,8 @@ summary {cursor:pointer;overflow-wrap:anywhere}
 @media(hover:hover){.identity summary:hover{background:var(--accent-soft);color:var(--accent-strong)}}
 .profile-panel {width:min(100%,30rem);margin:var(--s2) 0 0 auto;padding:var(--s4);border:1px solid var(--line);background:var(--surface);border-radius:.75rem;box-shadow:var(--shadow)}
 .profile-panel h2 {font-size:var(--type-subhead);margin-bottom:var(--s3)}
-.skip-link {position:fixed;z-index:10;top:var(--s2);left:var(--s2);padding:var(--s3);background:var(--surface);transform:translateY(-200%);border-radius:.5rem}
-.skip-link:focus {transform:none}
+.skip-link {position:fixed;z-index:10;top:var(--s2);left:var(--s2);padding:var(--s3);background:var(--surface);transform:translateY(-200%);clip-path:inset(50%);border-radius:.5rem}
+.skip-link:focus {transform:none;clip-path:none}
 .offline-notice,.feedback {display:flex;gap:var(--s2);align-items:flex-start;padding:var(--s3);border-radius:.5rem;overflow-wrap:anywhere;min-width:0;font-size:var(--type-body);line-height:var(--line-body)}
 .offline-notice {margin-bottom:var(--s4);background:var(--warning-bg);color:var(--warning)}
 .offline-notice svg,.feedback svg {width:1.125rem;height:1.125rem;flex:none;margin-top:.2rem}

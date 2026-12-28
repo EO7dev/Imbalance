@@ -49,7 +49,7 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await expect(employer.getByText('Offline. Workspace records are hidden until you reconnect.')).toBeVisible();
   await expect(tree).toHaveCount(0);await expect(overview).toHaveCount(0);
   await contexts[0]!.setOffline(false);await expect(overview.getByText('1 of 5 tasks completed',{exact:true})).toBeVisible();
-  await employer.getByRole('link',{name:'Open employee workspace',exact:true}).click();
+  await employer.getByRole('link',{name:'Manage organisation',exact:true}).click();await employer.getByRole('link',{name:'Open employee workspace',exact:true}).click();
   const token=(await current).headers()['authorization'];if(!token)throw new Error('Missing bearer authorization');
   await expect(employer.getByText('Runtime unavailable',{exact:true})).toBeVisible();
   await expect(employer.getByRole('status',{name:'Live synchronization'})).toHaveText('connected');
@@ -121,7 +121,7 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await expect(pendingBand.getByText(/previousDeliverable/)).toHaveCount(0);
   if(process.env.UI02_PREVIEW==='1')await employer.locator('.organization-overview').screenshot({path:testInfo.outputPath('ui02-pending.png')});
   await pendingTask.click();
-  await expect(employer.getByRole('button',{name:'Work',exact:true})).toHaveAttribute('aria-current','page');
+  await expect(employer.getByRole('button',{name:'Tasks',exact:true})).toHaveAttribute('aria-current','page');
   await expect(employer.getByRole('heading',{name:'Task evidence',exact:true})).toBeVisible();
   await expect(employer.getByRole('status',{name:'Live synchronization'})).toHaveText('connected');
   const work=employer.locator('.m02-card').filter({hasText:'message · Queued — not executed'});
@@ -162,7 +162,7 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   }
   // Real API history survives application reload, and no fake response appears.
   await employer.reload();await expect(employer.getByRole('button',{name:'Sign in securely'})).toBeVisible();
-  await login(employer,'friend');await openOrg(employer,f.orgName);await employer.getByRole('link',{name:'Open employee workspace',exact:true}).click();
+  await login(employer,'friend');await openOrg(employer,f.orgName);await employer.getByRole('link',{name:'Manage organisation',exact:true}).click();await employer.getByRole('link',{name:'Open employee workspace',exact:true}).click();
   await expect(employer.getByRole('status',{name:'Live synchronization'})).toHaveText('connected');
   await employer.getByRole('button',{name:'Chat',exact:true}).click();
   await expect(employer.getByText('Please clarify the submitted evidence.',{exact:true})).toHaveCount(1);
