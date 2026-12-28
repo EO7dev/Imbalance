@@ -60,14 +60,14 @@ function ReadState({pending,error}:{pending:boolean;error:unknown}){return <>{pe
 function useRead<T>(api:Api,base:string,path:string,schema:z.ZodType<T>,online:boolean){
  return useQuery({queryKey:['m07',base,path],queryFn:({signal})=>api(base+path,schema,{signal}),enabled:online,networkMode:'always',retry:false,refetchOnWindowFocus:false});
 }
-export function EmployeeWorkspaceRoute({api,token}:{api:Api;token:string}){
+export function EmployeeWorkspaceRoute({api,token,secretaryMode=false}:{api:Api;token:string;secretaryMode?:boolean}){
  const {orgId,employmentId}=useParams();
  const org=C.Id.safeParse(orgId),employment=C.Id.safeParse(employmentId);
  if(!org.success||(employmentId!==undefined&&!employment.success))return <p role="alert">Workspace unavailable.</p>;
- return <ScopedWorkspace key={org.data} api={api} token={token} orgId={org.data} employmentId={employment.success?employment.data:null}/>;
+ return <ScopedWorkspace key={org.data} api={api} token={token} orgId={org.data} employmentId={employment.success?employment.data:null} secretaryMode={secretaryMode}/>;
 }
 const employmentLabels:Record<C.Employment['status'],string>={active:'Active employment',suspended:'Suspended',terminated:'Terminated'};
-function ScopedWorkspace({api,token,orgId,employmentId}:{api:Api;token:string;orgId:string;employmentId:string|null}){
+function ScopedWorkspace({api,token,orgId,employmentId,secretaryMode}:{api:Api;token:string;orgId:string;employmentId:string|null;secretaryMode:boolean}){
  const {online}=usePwaStatus();
  const path='/organizations/'+orgId,route='/org/'+orgId;
  const org=useQuery({queryKey:['m07-owner',orgId],queryFn:async({signal})=>{const record=await api(path,C.Organization,{signal});if(record.id!==orgId)throw new Error('Workspace unavailable.');return record},enabled:online,networkMode:'always',retry:false,refetchInterval:employmentId===null?15000:false});
@@ -81,42 +81,47 @@ function ScopedWorkspace({api,token,orgId,employmentId}:{api:Api;token:string;or
    if(cursors.has(result.next))throw new Error('Workspace unavailable.');cursors.add(result.next);after=result.next;
   }return {items,more:true};
  },enabled:online&&!org.error&&org.data?.role==='owner',networkMode:'always',retry:false,refetchInterval:employmentId===null?15000:false});
- const employment=!emps.error&&emps.data?.items.find(e=>e.id===employmentId&&e.organizationId===orgId);
+ const secretary=useQuery({queryKey:['secretary',orgId],queryFn:async({signal})=>{const result=await api(path+'/secretary',C.SecretaryState,{signal});if(result.organizationId!==orgId)throw new Error('Workspace unavailable.');return result;},enabled:online&&!org.error&&org.data?.role==='owner',networkMode:'always',retry:false,refetchOnWindowFocus:false});
+ const secretaryRecord=!secretary.error?secretary.data?.secretary:null;
+ const selectedId=secretaryMode?secretaryRecord?.id??null:employmentId;
+ const employment=!emps.error&&emps.data?.items.find(e=>e.id===selectedId&&e.organizationId===orgId);
+ const secretaryEmployment=emps.data?.items.find(e=>e.id===secretaryRecord?.id);
+ const validSecretary=!!secretaryRecord&&!!secretaryEmployment&&secretaryRecord.revision===secretaryEmployment.revision&&secretaryRecord.status===secretaryEmployment.status&&secretaryRecord.agentName===secretaryEmployment.agentName;
  const [guard,setGuard]=useState<'busy'|'uncertain'|null>(null);
  const [rosterFresh,setRosterFresh]=useState(true);
- useEffect(()=>{if(!online)setRosterFresh(false);else if(!rosterFresh&&!org.isFetching&&org.isSuccess&&!emps.isFetching&&emps.isSuccess)setRosterFresh(true);},[online,rosterFresh,org.isFetching,org.isSuccess,emps.isFetching,emps.isSuccess]);
+ useEffect(()=>{if(!online)setRosterFresh(false);else if(!rosterFresh&&!org.isFetching&&org.isSuccess&&!emps.isFetching&&emps.isSuccess&&!secretary.isFetching&&secretary.isSuccess)setRosterFresh(true);},[online,rosterFresh,org.isFetching,org.isSuccess,emps.isFetching,emps.isSuccess,secretary.isFetching,secretary.isSuccess]);
  function allowNavigation(e:MouseEvent<HTMLAnchorElement>){
   if(guard==='busy'){e.preventDefault();return;}
   if(guard==='uncertain'&&!window.confirm('The previous request outcome is unknown. Leave this workspace? Check current records before submitting again.'))e.preventDefault();
  }
  if(!online&&!employment)return <p role="alert" className="error">Offline. Workspace records are hidden; no requests can be submitted. Reconnect to review authoritative records.</p>;
- if(online&&(org.isPending||(!org.error&&org.data?.role==='owner'&&emps.isPending)))return <p role="status">Checking workspace authority…</p>;
- if(!org.data||org.error||org.data.role!=='owner'||!emps.data||emps.error||(employmentId!==null&&!employment))return <p role="alert">Workspace unavailable.</p>;
- return <section className="organisation-workspace" data-selected={!!employment} aria-label="Organisation workspace">
-  {online&&rosterFresh&&<header className="organisation-workspace-header"><div><Link className="m07-link" onClick={allowNavigation} to={route}>← {org.data.name}</Link><h1>Organisation</h1></div>{employment&&<Link className="organisation-mobile-back" aria-disabled={guard==='busy'} onClick={allowNavigation} to={route+'/organisation'}><UsersRound aria-hidden="true"/> Employees</Link>}</header>}
+ if(online&&(org.isPending||(!org.error&&org.data?.role==='owner'&&(emps.isPending||secretary.isPending))))return <p role="status">Checking workspace authority…</p>;
+ if(!org.data||org.error||org.data.role!=='owner'||!emps.data||emps.error||secretary.error||!secretary.data||(employmentId!==null&&!employment)||(secretaryRecord&&!validSecretary))return <p role="alert">Workspace unavailable.</p>;
+ return <section className="organisation-workspace" data-selected={!!employment||secretaryMode} aria-label="Organisation workspace">
+  {online&&rosterFresh&&<header className="organisation-workspace-header"><div><Link className="m07-link" onClick={allowNavigation} to={route}>← {org.data.name}</Link><h1>{secretaryMode?'Organisation secretary':'Organisation'}</h1></div>{(employment||secretaryMode)&&<Link className="organisation-mobile-back" aria-disabled={guard==='busy'} onClick={allowNavigation} to={route+'/organisation'}><UsersRound aria-hidden="true"/> Employees</Link>}</header>}
   {online&&guard==='busy'&&<p role="status" className="muted">Wait for the current request before switching employees.</p>}
-  <div className="organisation-layout" data-selected={!!employment} data-roster-visible={online&&rosterFresh}>
-   {online&&rosterFresh?<aside className="organisation-roster" aria-label="Organisation employees"><div className="organisation-roster-heading"><h2>Employees</h2><span>{emps.data.more?emps.data.items.length+'+':emps.data.items.length}</span></div>
+  <div className="organisation-layout" data-selected={!!employment||secretaryMode} data-roster-visible={online&&rosterFresh}>
+   {online&&rosterFresh?<aside className="organisation-roster" aria-label="Organisation employees"><Link className="secretary-entry" aria-disabled={guard==='busy'} aria-current={secretaryMode?'page':undefined} onClick={allowNavigation} to={route+'/secretary'}><MessageCircle aria-hidden="true"/><span><strong>Secretary</strong><small>{secretaryRecord?secretaryRecord.agentName:'Not assigned'}</small></span><ChevronRight aria-hidden="true"/></Link><div className="organisation-roster-heading"><h2>Employees</h2><span>{emps.data.more?emps.data.items.length+'+':emps.data.items.length}</span></div>
     <Link className="organisation-roster-root" aria-label="All employees" aria-disabled={guard==='busy'} onClick={allowNavigation} to={route+'/organisation'}><span className="organisation-root-stem" aria-hidden="true"/>{org.data.name}</Link>
-    {emps.data.items.length===0?<p className="muted">No employees yet.</p>:<nav aria-label="Employee selection"><ul>{emps.data.items.map(e=><li key={e.id}><Link className="organisation-employee-link" aria-disabled={guard==='busy'} to={route+'/employee/'+e.id+'?view=chat'} onClick={allowNavigation} aria-current={e.id===employmentId?'page':undefined}><span className="organisation-avatar"><Bot aria-hidden="true"/></span><span className="organisation-employee-copy"><strong>{e.agentName}</strong><span className={e.status==='active'?'organisation-active':'muted'}>{employmentLabels[e.status]}</span></span><ChevronRight className="organisation-chevron" aria-hidden="true"/></Link></li>)}</ul></nav>}
+    {emps.data.items.length===0?<p className="muted">No employees yet.</p>:<nav aria-label="Employee selection"><ul>{emps.data.items.map(e=><li key={e.id}><Link className="organisation-employee-link" aria-disabled={guard==='busy'} to={route+'/employee/'+e.id+'?view=tasks'} onClick={allowNavigation} aria-current={!secretaryMode&&e.id===selectedId?'page':undefined}><span className="organisation-avatar"><Bot aria-hidden="true"/></span><span className="organisation-employee-copy"><strong>{e.agentName}</strong><span className={e.status==='active'?'organisation-active':'muted'}>{employmentLabels[e.status]}</span></span><ChevronRight className="organisation-chevron" aria-hidden="true"/></Link></li>)}</ul></nav>}
     {emps.data.more&&<p className="muted">Earlier employment records are outside this work window.</p>}
 
    </aside>:online&&<p role="status">Checking workspace authority…</p>}
    <div className="organisation-selected" aria-label="Selected employee workspace">
-    {employment?<EmployeeWorkspace key={employment.id} api={api} token={token} employment={employment} onGuardChange={setGuard}/>:online&&rosterFresh&&<div className="organisation-select-empty"><UsersRound aria-hidden="true"/><h2>{emps.data.items.length?'Select an employee':'No employees yet'}</h2><p className="muted">{emps.data.items.length?'Open a conversation, assign work or review evidence.':'Return to the dashboard to manage employment offers.'}</p></div>}
+    {employment?<EmployeeWorkspace key={employment.id+':'+secretaryMode} api={api} token={token} employment={employment} secretaryMode={secretaryMode} secretaryState={secretary.data} roster={emps.data.items} onGuardChange={setGuard}/>:online&&rosterFresh&&<div className="organisation-select-empty"><UsersRound aria-hidden="true"/><h2>{secretaryMode?'No secretary assigned':emps.data.items.length?'Select an employee':'No employees yet'}</h2><p className="muted">{secretaryMode?'Accept an employment offer as secretary to enable organisation-wide communication.':emps.data.items.length?'Assign work or review evidence.':'Return to the dashboard to manage employment offers.'}</p>{secretaryMode&&<Link className="home-work-link" to={route+'/manage#manage-hiring'}>Manage hiring <ArrowRight aria-hidden="true"/></Link>}</div>}
    </div>
   </div>
  </section>;
 }
-function EmployeeWorkspace({api,token,employment,onGuardChange}:{api:Api;token:string;employment:C.Employment;onGuardChange:(state:'busy'|'uncertain'|null)=>void}){
+function EmployeeWorkspace({api,token,employment,secretaryMode,secretaryState,roster,onGuardChange}:{api:Api;token:string;employment:C.Employment;secretaryMode:boolean;secretaryState:C.SecretaryState;roster:C.Employment[];onGuardChange:(state:'busy'|'uncertain'|null)=>void}){
  const {online}=usePwaStatus(),qc=useQueryClient();
- const orgId=employment.organizationId,base='/organizations/'+orgId+'/employments/'+employment.id;
+ const orgId=employment.organizationId,base='/organizations/'+orgId+'/employments/'+employment.id,conversationBase='/organizations/'+orgId+'/secretary/'+employment.id;
  const [snapshotVerified,setSnapshotVerified]=useState(false);
  useEffect(()=>{if(!online)setSnapshotVerified(false);},[online]);
  const [params]=useSearchParams();const workView=params.get('view')==='work',tasksView=params.get('view')==='tasks',chatView=params.get('view')==='chat';const routeTask=params.get('task'),routeGroup=params.get('group');const parsedTask=C.Id.safeParse(routeTask);
- const [tab,setTab]=useState<Tab>(workView||tasksView?'Tasks':params.get('view')==='chat'?'Chat':'Home'),[parent,setParent]=useState<Parent|null>(null),[draft,setDraft]=useState(''),[selected,setSelected]=useState<string|null>((workView||tasksView)&&parsedTask.success?parsedTask.data:null);
- const [legacyRecords,setLegacyRecords]=useState(workView);
- useEffect(()=>{if(workView||tasksView){const exact=C.Id.safeParse(routeTask);setTab('Tasks');setLegacyRecords(workView);setSelected(exact.success?exact.data:null);}else if(chatView){setTab('Chat');setSelected(null);}},[workView,tasksView,chatView,routeTask,routeGroup]);
+ const [tab,setTab]=useState<Tab>(workView||tasksView||chatView&&!secretaryMode?'Tasks':secretaryMode?'Chat':'Home'),[parent,setParent]=useState<Parent|null>(null),[draft,setDraft]=useState(''),[selected,setSelected]=useState<string|null>((workView||tasksView)&&parsedTask.success?parsedTask.data:null);
+ const [legacyRecords,setLegacyRecords]=useState(workView||chatView&&!secretaryMode);
+ useEffect(()=>{if(workView||tasksView){const exact=C.Id.safeParse(routeTask);setTab('Tasks');setLegacyRecords(workView);setSelected(exact.success?exact.data:null);}else if(chatView){setTab(secretaryMode?'Chat':'Tasks');setLegacyRecords(!secretaryMode);setSelected(null);}},[workView,tasksView,chatView,routeTask,routeGroup,secretaryMode]);
  const dashboard=useRead(api,base,'/workspace',C.M07Dashboard,online);
  const refetch=async(signal?:AbortSignal)=>{
   if(signal?.aborted)throw signal.reason;
@@ -125,6 +130,8 @@ function EmployeeWorkspace({api,token,employment,onGuardChange}:{api:Api;token:s
   await qc.refetchQueries({queryKey:['m07-owner',orgId],type:'active'},{throwOnError:true});
   await qc.refetchQueries({queryKey:['m07-employments',orgId],type:'active'},{throwOnError:true});
   await qc.refetchQueries({queryKey:['m07',base],type:'active',predicate:q=>q.queryKey[2]!=='/workspace'},{throwOnError:true});
+  await qc.refetchQueries({queryKey:['secretary',orgId],type:'active'},{throwOnError:true});
+  if(secretaryMode)await qc.refetchQueries({queryKey:['m07',conversationBase],type:'active'},{throwOnError:true});
   await qc.refetchQueries({type:'active',predicate:q=>{const [namespace,path]=q.queryKey;return (['m03','m04','m05','m06'].includes(String(namespace))&&typeof path==='string'&&path.startsWith(base+'/'))||(namespace===base+'/deployment');}},{throwOnError:true});
   if(signal?.aborted)throw signal.reason;
   setSnapshotVerified(true);
@@ -143,7 +150,7 @@ function EmployeeWorkspace({api,token,employment,onGuardChange}:{api:Api;token:s
  },retry:false,staleTime:30000,refetchOnWindowFocus:false});
  const tabIcons={Home:House,Chat:MessageCircle,Tasks:ListChecks,Employee:UserRound,Notifications:Bell} as const;
  function select(t:Tab){setTab(t);setSelected(null);if(t==='Tasks')setLegacyRecords(false);}
- function followUp(p:Parent){setParent(p);select('Chat');}
+ function followUp(p:Parent){if(!secretaryMode)return;setParent(p);select('Chat');}
  function transition(status:z.infer<typeof C.EmploymentStatus>){
   if(!window.confirm(status==='terminated'?'Terminate this employment permanently?':'Change the employment status?'))return;
   const body={revision:employment.revision,status};
@@ -160,14 +167,14 @@ function EmployeeWorkspace({api,token,employment,onGuardChange}:{api:Api;token:s
   {refreshError&&<p role="alert" className="error">{refreshError}</p>}
   {live.status!=='connected'&&<p role="status" className="muted">Live updates interrupted. Read-only values are the last authorized snapshot; wait for reconnection before submitting new work.</p>}
   <>
-  <nav className="m07-nav" aria-label="Employee workspace">{(['Home','Chat','Tasks','Employee','Notifications'] as const).map(t=>{const Icon=tabIcons[t];return <button type="button" className="secondary" aria-current={tab===t?'page':undefined} key={t} onClick={()=>select(t)}><Icon aria-hidden="true"/>{t}</button>})}</nav>
+  <nav className="m07-nav" aria-label="Employee workspace">{((secretaryMode?['Home','Chat','Tasks','Employee','Notifications']:['Home','Tasks','Employee','Notifications']) as Tab[]).map(t=>{const Icon=tabIcons[t];return <button type="button" className="secondary" aria-current={tab===t?'page':undefined} key={t} onClick={()=>select(t)}><Icon aria-hidden="true"/>{t}</button>})}</nav>
   <ReadState pending={dashboard.isPending} error={dashboard.error}/>
   {command.message&&<p role={command.failure?'alert':'status'} className={command.failure?'error':'muted'}>{command.message}</p>}
   {command.pending&&<div className="panel"><strong>Uncertain: {command.pending.label}</strong><p>No automatic retry. The exact request is retained only while this workspace remains open; inspect records before leaving or reloading.</p><button disabled={!online||command.busy||live.status!=='connected'} onClick={command.reconcile}>Reconcile exact request</button></div>}
   {d&&snapshotVerified&&<><div className="panel m07-runtime organisation-runtime" data-available={d.execution.runtimeAvailable} role="status"><LockKeyhole aria-hidden="true"/><div><strong>{d.execution.runtimeAvailable?'Runtime reported available':'Runtime unavailable'}</strong><p>{d.execution.runtimeAvailable?'Execution requires current authority and a worker.':'Queued work will not execute until runtime security verification passes.'}</p><span className="muted">Deployment: {d.execution.status}</span></div></div>
     {tab==='Home'&&<DashboardView d={d} select={select}/>}
-    {tab==='Chat'&&<Chat api={api} base={base} online={online} pinId={pin?.id??null} blocked={blocked} command={command} draft={draft} setDraft={setDraft} parent={parent} setParent={setParent} selected={selected} setSelected={setSelected} followUp={followUp}/>}
-    {tab==='Tasks'&&<Work key={(legacyRecords?'legacy:':'tasks:')+(routeGroup??'all')} legacyRecords={legacyRecords} api={api} base={base} online={online} pinId={pin?.id??null} blocked={blocked} command={command} d={d} selected={selected} setSelected={setSelected} followUp={followUp} employment={employment} initialGroup={workGroups.find(g=>g.id===params.get('group'))?.id??'all'}/>}
+    {tab==='Chat'&&secretaryMode&&<><Chat api={api} base={base} conversationBase={conversationBase} online={online} pinId={pin?.id??null} blocked={blocked} command={command} draft={draft} setDraft={setDraft} parent={parent} setParent={setParent} selected={selected} setSelected={setSelected} followUp={followUp}/><SecretaryMemoryAccess state={secretaryState} roster={roster} api={api} base={'/organizations/'+orgId} blocked={blocked} command={command}/></>}
+    {tab==='Tasks'&&<Work key={(legacyRecords?'legacy:':'tasks:')+(routeGroup??'all')} legacyRecords={legacyRecords} api={api} base={base} online={online} pinId={pin?.id??null} blocked={blocked} command={command} d={d} selected={selected} setSelected={setSelected} followUp={secretaryMode?followUp:undefined} employment={employment} initialGroup={workGroups.find(g=>g.id===params.get('group'))?.id??'all'}/>}
     {tab==='Employee'&&<article className="panel" inert={live.status!=='connected'}><h2>Employee management</h2><p className="muted">Manage approved versions, budgets, schedules, authority and professional experience. Only server-authorized changes take effect.</p>
     {employment.status!=='terminated'&&<div className="row"><button disabled={blocked} onClick={()=>transition(employment.status==='active'?'suspended':'active')}>{employment.status==='active'?'Suspend employee':'Restore employee'}</button><button className="secondary" disabled={blocked} onClick={()=>transition('terminated')}>Terminate employee</button></div>}
     <EmployeeConfiguration api={api} employment={employment} owner/><EmploymentExecution api={api} employment={employment} owner/><EmploymentManagedTools api={api} employment={employment}/><EmploymentLearning key={employment.revision} api={api} employment={employment}/><EmploymentTrust key={'trust:'+employment.revision} api={api} employment={employment}/></article>}
@@ -176,6 +183,23 @@ function EmployeeWorkspace({api,token,employment,onGuardChange}:{api:Api;token:s
   </>
  </section>;
 }
+function SecretaryMemoryAccess({state,roster,api,base,blocked,command}:{state:C.SecretaryState;roster:C.Employment[];api:Api;base:string;blocked:boolean;command:CommandState}){
+ const secretary=state.secretary;
+ if(!secretary)return null;
+ const sources=roster.filter(e=>e.id!==secretary.id&&e.status!=='terminated'&&e.organizationId===base.split('/').at(-1));
+ function change(source:C.Employment,enabled:boolean){
+  const prior=state.grants.find(g=>g.secretaryId===secretary?.id&&g.sourceEmploymentId===source.id);
+  if(!secretary||enabled&&!window.confirm('Allow the secretary to retrieve this employee’s employer-owned memory?'))return;
+  if(!enabled&&!window.confirm('Revoke future access to this employee’s memory? Previously delivered content cannot be recalled.'))return;
+  const parsed=C.SecretaryGrantInput.safeParse({secretaryId:secretary.id,sourceEmploymentId:source.id,secretaryRevision:secretary.revision,sourceRevision:source.revision,expectedRevision:prior?.revision??0,enabled});
+  if(!parsed.success)return;const body=parsed.data,key=crypto.randomUUID();
+  command.start({label:'Secretary memory access',send:async()=>{const result=await api(base+'/secretary/grants',C.SecretaryGrant,{method:'POST',key,body});requireMatch(result.secretaryId===body.secretaryId&&result.sourceEmploymentId===body.sourceEmploymentId&&result.revision===body.expectedRevision+1&&result.secretaryRevision===body.secretaryRevision&&result.sourceRevision===body.sourceRevision&&result.enabled===body.enabled);return result;},done:()=>{}});
+ }
+ return <section className="panel secretary-memory"><h2>Memory access</h2><p>Organisation memory is available through the existing retrieval service. Employee memory requires your permission. Credentials and creator-private knowledge are never shared.</p>{sources.length===0&&<p className="muted">No other current employees.</p>}
+ {sources.map(e=>{const grant=state.grants.find(g=>g.secretaryId===secretary.id&&g.sourceEmploymentId===e.id);const current=grant?.current===true&&grant.sourceRevision===e.revision&&grant.sourceEmployeeName===e.agentName&&e.status==='active';return <div className="secretary-memory-row" key={e.id}><div><strong>{e.agentName}</strong><p className="muted">{current?'Access granted':grant?.enabled?'Access expired after employment change':'Not shared'}</p></div>{grant?.enabled&&<button className="secondary" disabled={blocked} onClick={()=>change(e,false)}>Revoke access</button>}{!current&&<button className="secondary" disabled={blocked||e.status!=='active'||secretary.status!=='active'} onClick={()=>change(e,true)}>Grant access</button>}</div>})}
+ </section>;
+}
+
 function DashboardView({d,select}:{d:Dashboard;select:(t:Tab)=>void}){
  return <div className="panel"><h2>Overview</h2><div className="m07-grid">
  {C.M03TaskState.options.map(state=><div className="m02-card" key={state}><p className="muted">{labels[state]}</p><strong>{d.counts[state]}</strong></div>)}
@@ -192,15 +216,15 @@ const evidenceStatus={
  cancelled:{title:'Task cancelled',description:'Cancellation does not reverse effects that already occurred.',Icon:CircleX,tone:'neutral'},
  reconciliation_required:{title:'Needs your attention',description:'The outcome is uncertain. Review it before attempting the task again.',Icon:CircleAlert,tone:'failure'}
 } as const;
-function TaskDetail({api,base,id,online,followUp,expected,requestTitle}:{api:Api;base:string;id:string;online:boolean;followUp:(p:Parent)=>void;expected?:C.M03TaskSummary;requestTitle?:string|undefined}){
+function TaskDetail({api,base,id,online,followUp,expected,requestTitle}:{api:Api;base:string;id:string;online:boolean;followUp?:((p:Parent)=>void)|undefined;expected?:C.M03TaskSummary;requestTitle?:string|undefined}){
  const q=useRead(api,base,'/tasks/'+id,C.M03TaskDetail,online),match=q.data?.id===id&&(!expected||(q.data.eventId===expected.eventId&&q.data.pinId===expected.pinId&&q.data.kind===expected.kind)),t=!q.error&&match?q.data:undefined;
  const status=t?evidenceStatus[t.state]:null;
  return <article className="task-evidence"><h3>Task evidence</h3><ReadState pending={q.isPending} error={q.error}/>{q.data&&!match&&<p role="alert">Task evidence does not match the selected record.</p>}{t&&status&&<>
   <header className="evidence-head"><span className="evidence-kind">{t.kind==='assignment'?'Assigned task':t.kind==='message'?'Conversation record':'Scheduled work'}</span><h4 className="evidence-title">{t.kind==='message'?(requestTitle??'Original message not available here. Inspect the recorded request below.'):titleFor(t)}</h4><time dateTime={t.updatedAt}>Updated {date(t.updatedAt)}</time></header>
   <div className="evidence-outcome" data-tone={status.tone}><status.Icon aria-hidden="true"/><div><strong>{status.title}</strong><p>{status.description}</p></div></div>
-  {t.cancelRequested&&<p role="status" className="evidence-note">Cancellation requested. Work or cleanup may still be in progress.</p>}
+  {t.cancelRequested&&t.state!=='cancelled'&&<p role="status" className="evidence-note">Cancellation requested. Work or cleanup may still be in progress.</p>}
   <section className="evidence-section" aria-label="Deliverables"><div className="evidence-section-heading"><h4><FileText aria-hidden="true"/> Deliverables</h4><span>{t.deliverables.length}</span></div>
-   {t.deliverables.length===0?<p className="muted">No deliverable submitted.</p>:t.deliverables.map(v=><article className="evidence-deliverable" key={v.runId+':'+v.ordinal}><strong>{v.name}</strong><pre className="evidence-content">{v.content}</pre>{t.state==='submitted'&&t.runs.some(r=>r.id===v.runId&&r.state==='submitted'&&r.cleanupConfirmed)&&<button className="secondary" onClick={()=>followUp({taskId:t.id,runId:v.runId,ordinal:v.ordinal,digest:v.digest})}>Use as follow-up</button>}</article>)}
+   {t.deliverables.length===0?<p className="muted">No deliverable submitted.</p>:t.deliverables.map(v=><article className="evidence-deliverable" key={v.runId+':'+v.ordinal}><strong>{v.name}</strong><pre className="evidence-content">{v.content}</pre>{t.state==='submitted'&&t.runs.some(r=>r.id===v.runId&&r.state==='submitted'&&r.cleanupConfirmed)&&followUp&&<button className="secondary" onClick={()=>followUp({taskId:t.id,runId:v.runId,ordinal:v.ordinal,digest:v.digest})}>Use as follow-up</button>}</article>)}
   </section>
   {t.kind==='assignment'&&assignmentCriteria(t.payload).length>0&&<section className="evidence-section"><div className="evidence-section-heading"><h4><ListChecks aria-hidden="true"/> What you asked for</h4></div><ul className="evidence-criteria">{assignmentCriteria(t.payload).map((criterion,i)=><li key={i}>{criterion}</li>)}</ul></section>}
   <section className="evidence-section"><div className="evidence-section-heading"><h4><History aria-hidden="true"/> Work updates</h4><span>{t.progress.length}</span></div>{t.progress.length===0?<p className="muted">No recorded progress.</p>:<ol className="evidence-timeline">{t.progress.map(p=><li key={p.runId+':'+p.ordinal}>{p.message}</li>)}</ol>}</section>
@@ -208,13 +232,13 @@ function TaskDetail({api,base,id,online,followUp,expected,requestTitle}:{api:Api
   <details className="evidence-technical"><summary>Technical details</summary><h4>Recorded request data</h4><pre>{JSON.stringify(t.payload,null,2)}</pre>{t.deliverables.map(v=><div key={v.runId+':'+v.ordinal}><h4>Evidence digest: {v.name}</h4><code className="break">{v.digest}</code></div>)}{t.runs.map(r=><div key={r.id}><p className="break">Run: {r.id}</p><p className="break">Artifact: {r.artifactDigest}</p><p>{labels[r.state]} · cleanup {r.cleanupConfirmed?'confirmed':'not confirmed'} · settled cost {r.usage?money(r.usage.maxCostMicros):'unknown'}</p></div>)}</details>
  </>}</article>;
 }
-function Chat({api,base,online,pinId,blocked,command,draft,setDraft,parent,setParent,selected,setSelected,followUp}:{api:Api;base:string;online:boolean;pinId:string|null;blocked:boolean;command:CommandState;draft:string;setDraft:(s:string)=>void;parent:Parent|null;setParent:(p:Parent|null)=>void;selected:string|null;setSelected:(s:string|null)=>void;followUp:(p:Parent)=>void}){
+function Chat({api,base,conversationBase,online,pinId,blocked,command,draft,setDraft,parent,setParent,selected,setSelected,followUp}:{api:Api;base:string;conversationBase:string;online:boolean;pinId:string|null;blocked:boolean;command:CommandState;draft:string;setDraft:(s:string)=>void;parent:Parent|null;setParent:(p:Parent|null)=>void;selected:string|null;setSelected:(s:string|null)=>void;followUp:(p:Parent)=>void}){
  const [after,setAfter]=useState<string|null>(null);
- const q=useRead(api,base,'/conversation'+(after?'?after='+after:''),C.M07ChatPage,online);
+ const q=useRead(api,conversationBase,'/conversation'+(after?'?after='+after:''),C.M07ChatPage,online);
  function submit(){
   const eventId=crypto.randomUUID(),r=C.M07Send.safeParse({pinId,eventId,message:draft,parent});
   if(!r.success)return;
-  command.start({label:'Message',send:async()=>{const result=await api(base+'/conversation',C.M07Message,{method:'POST',body:r.data,key:eventId});requireMatch(result.task.eventId===r.data.eventId&&result.task.pinId===r.data.pinId&&result.message===r.data.message&&sameParent(result.parent,r.data.parent));return result;},done:()=>{setDraft('');setParent(null);setAfter(null);}});
+  command.start({label:'Message',send:async()=>{const result=await api(conversationBase+'/conversation',C.M07Message,{method:'POST',body:r.data,key:eventId});requireMatch(result.task.eventId===r.data.eventId&&result.task.pinId===r.data.pinId&&result.message===r.data.message&&sameParent(result.parent,r.data.parent));return result;},done:()=>{setDraft('');setParent(null);setAfter(null);}});
  }
  const records=!q.error&&q.data&&new Set(q.data.items.map(m=>m.task.id)).size===q.data.items.length?q.data:undefined;
  const exact=records?.items.find(m=>m.task.id===selected);
@@ -223,7 +247,7 @@ function Chat({api,base,online,pinId,blocked,command,draft,setDraft,parent,setPa
  function closeInspector(){setSelected(null);requestAnimationFrame(()=>responseRef.current?.focus());}
  function continueConversation(p:Parent){followUp(p);requestAnimationFrame(()=>composerRef.current?.focus());}
  useEffect(()=>{if(exact)inspectorRef.current?.focus({preventScroll:false});},[exact?.task.id]);
- return <article className="panel organisation-chat"><div className="conversation-heading"><h2>Conversation</h2><span className="muted">Replies appear only from recorded deliverables.</span></div>
+ return <article className="panel organisation-chat"><div className="conversation-heading"><h2>Secretary</h2><span className="muted">Ask about your organisation and shared memory. Replies appear only after work is recorded.</span></div>
  <ReadState pending={q.isPending} error={q.error}/>{q.data&&!records&&!q.error&&<p role="alert">Conversation records could not be verified.</p>}
  <div className="conversation-board" data-inspecting={!!exact}>
   <div className="conversation-main">
@@ -250,11 +274,11 @@ function WorkRecordRow({api,base,task,revision,selected,onSelect,onCancel,blocke
   <button type="button" className="work-list-select" aria-label={`Inspect work: ${label??task.kind}`} aria-current={selected?'true':undefined} onClick={onSelect}>
    <span className="work-list-copy"><strong>{label??(task.kind==='assignment'?'Assignment':task.kind==='message'?'Message':'Scheduled work')}</strong><span className={`work-list-status${task.state==='submitted'?' work-success':''}`}>{task.kind} · {labels[task.state]}</span><span className="muted">{date(task.updatedAt)}{unavailable?' · Title unavailable':''}</span></span><ArrowRight aria-hidden="true"/>
   </button>
-  {task.cancelRequested&&<p>Cancellation requested; cleanup may still be pending.</p>}
+  {task.cancelRequested&&task.state!=='cancelled'&&<p>Cancellation requested; cleanup may still be pending.</p>}
   {['queued','running'].includes(task.state)&&!task.cancelRequested&&<button className="secondary" disabled={blocked} onClick={onCancel}>Cancel work</button>}
  </div>;
 }
-function WorkRecords({api,base,online,blocked,d,selected,setSelected,followUp,cancelTask,initialGroup,employment,legacyRecords}:{api:Api;base:string;online:boolean;blocked:boolean;d:Dashboard;selected:string|null;setSelected:(id:string|null)=>void;followUp:(p:Parent)=>void;cancelTask:(id:string)=>void;initialGroup:TaskFilter;employment:C.Employment;legacyRecords:boolean}){
+function WorkRecords({api,base,online,blocked,d,selected,setSelected,followUp,cancelTask,initialGroup,employment,legacyRecords}:{api:Api;base:string;online:boolean;blocked:boolean;d:Dashboard;selected:string|null;setSelected:(id:string|null)=>void;followUp:((p:Parent)=>void)|undefined;cancelTask:(id:string)=>void;initialGroup:TaskFilter;employment:C.Employment;legacyRecords:boolean}){
  const scoped=legacyRecords?d.tasks:d.tasks.filter(t=>t.kind==='assignment');
  const [filter,setFilter]=useState<TaskFilter>(initialGroup),[page,setPage]=useState(()=>Math.max(0,Math.floor((initialGroup==='all'?scoped:workGroupRecords(scoped,initialGroup)).findIndex(t=>t.id===selected)/listPageSize)));
  const listRef=useRef<HTMLHeadingElement>(null),detailRef=useRef<HTMLDivElement>(null),qc=useQueryClient();
@@ -282,7 +306,7 @@ function WorkRecords({api,base,online,blocked,d,selected,setSelected,followUp,ca
   </div>
  </section>;
 }
-function Work({api,base,online,pinId,blocked,command,d,selected,setSelected,followUp,employment,initialGroup,legacyRecords}:{api:Api;base:string;online:boolean;pinId:string|null;blocked:boolean;command:CommandState;d:Dashboard;selected:string|null;setSelected:(s:string|null)=>void;followUp:(p:Parent)=>void;employment:C.Employment;initialGroup:WorkGroup|'all';legacyRecords:boolean}){
+function Work({api,base,online,pinId,blocked,command,d,selected,setSelected,followUp,employment,initialGroup,legacyRecords}:{api:Api;base:string;online:boolean;pinId:string|null;blocked:boolean;command:CommandState;d:Dashboard;selected:string|null;setSelected:(s:string|null)=>void;followUp:((p:Parent)=>void)|undefined;employment:C.Employment;initialGroup:WorkGroup|'all';legacyRecords:boolean}){
  const [objective,setObjective]=useState(''),[criteria,setCriteria]=useState(''),[firstAt,setFirstAt]=useState(''),[interval,setInterval]=useState('86400');
  const schedules=useRead(api,base,'/schedules',TaskList,online);
  const validAssignment=!!C.M03TaskInput.safeParse({pinId,eventId:'00000000-0000-4000-8000-000000000001',kind:'assignment',payload:{objective,acceptanceCriteria:[criteria],payload:{}}}).success;

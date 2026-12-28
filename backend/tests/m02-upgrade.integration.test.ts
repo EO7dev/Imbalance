@@ -41,10 +41,13 @@ await test('upgrade actual M01 database with existing records, no silent deploym
   }
   assert.ok(organizations[0]&&employmentIds[0]);
   await actor('employer-a',()=>app.query('SELECT imbalance.transition_employment($1,$2,$3,$4)',[organizations[0],employmentIds[0],'suspended',1]));
-  const snapshot=async()=>({agents:(await owner.query('SELECT * FROM imbalance.agents ORDER BY id')).rows,organizations:(await owner.query('SELECT * FROM imbalance.organizations ORDER BY id')).rows,employments:(await owner.query('SELECT * FROM imbalance.employments ORDER BY id')).rows,deployments:(await owner.query('SELECT id,employment_id,organization_id,state,created_at FROM imbalance.deployments ORDER BY id')).rows,audit:(await owner.query('SELECT * FROM imbalance.audit_events ORDER BY id')).rows});
+  const snapshot=async()=>({agents:(await owner.query('SELECT * FROM imbalance.agents ORDER BY id')).rows,organizations:(await owner.query('SELECT * FROM imbalance.organizations ORDER BY id')).rows,employments:(await owner.query('SELECT id,agent_id,organization_id,invite_id,agent_name,status,revision,created_at FROM imbalance.employments ORDER BY id')).rows,deployments:(await owner.query('SELECT id,employment_id,organization_id,state,created_at FROM imbalance.deployments ORDER BY id')).rows,audit:(await owner.query('SELECT * FROM imbalance.audit_events ORDER BY id')).rows});
   const old=await snapshot();assert.equal(old.employments.length,2);
   for(const f of files.filter(f=>!/^00[1-3]_/.test(f)))await cp(join(root,'backend/migrations',f),join(migrations,f));
   migrate();migrate();assert.deepEqual(await snapshot(),old);
+  // Additive UI05 role column must default legacy relationships to ordinary
+  // employees, never silently designate a secretary or alter prior records.
+  assert.deepEqual((await owner.query('SELECT employment_kind FROM imbalance.employments ORDER BY id')).rows,[{employment_kind:'employee'},{employment_kind:'employee'}]);
   for(const [index,person] of ['employer-a','employer-b'].entries()){
    const current=await actor(person,()=>app.query('SELECT * FROM imbalance.get_deployment($1,$2)',[organizations[index],employmentIds[index]]));
    assert.equal(current.rowCount,1);assert.equal(current.rows[0]?.version_id,null);assert.equal(current.rows[0]?.revision,0);assert.equal(current.rows[0]?.status,index===0?'suspended':'draft');assert.equal(current.rows[0]?.executable,false);

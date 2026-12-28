@@ -11,7 +11,7 @@ Read with [PRD](PRD.md), [MVP build plan](MVP-BUILD-PLAN.md) and [future expansi
 - Backend: Node.js 24, TypeScript, Fastify, PostgreSQL, Drizzle, pg-boss, Zod. One modular application with independent API and worker process entry points. A scheduler/reconciliation process starts as part of the worker with database coordination; no new service per employee.
 - Communication: versioned JSON HTTP API, authenticated SSE event stream (with replay), Web Push as optional notification transport. All authority, secrets, professional experience, scheduling, billing measurements and outcomes are server-owned.
 - Use managed auth and key management; providers are selected after deployment and cost checks. Prefer same-origin `/api` proxy for the UI/API; direct cross-origin hosting requires strict origin and session configuration. No arbitrary client-supplied provider URLs or custom executable tools in MVP.
-- A single agent identity can have multiple independently scoped employments. One active employee per organization is a pilot product constraint, not the shape of the runtime.
+- A single agent identity can have multiple independently scoped employments. One non-terminated ordinary employee and one separately consent-bound secretary per organization are pilot constraints, not the shape of the runtime (owner-approved UI05). Secretary messaging uses the existing M07/M03 pipeline; explicit revocable, revision-bound M05 grants gate same-organization employee memory.
 
 ## 2. Repository structure
 

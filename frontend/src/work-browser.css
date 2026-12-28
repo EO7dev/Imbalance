@@ -30,3 +30,8 @@
 .tasks-heading{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:var(--s2)}.tasks-heading h2{margin:0}
 .task-create{margin-top:var(--s4);padding:var(--s4);border:1px solid var(--line);border-radius:.75rem;background:var(--surface-soft)}.task-create h3,.task-schedule-heading{display:flex;align-items:center;gap:var(--s2)}.task-create h3{margin-top:0}.task-create h3 svg,.task-schedule-heading svg{width:1.25rem;height:1.25rem;flex:none}
 @media(max-width:40rem){.task-evidence{padding:0}.evidence-outcome{padding:var(--s3)}.task-create{padding:var(--s3)}}
+.tasks-workspace .work-list-record{background:transparent;border:0;border-radius:0;border-bottom:1px solid var(--line);margin:0;padding:var(--s2) 0}
+.tasks-workspace .work-list-selected{background:var(--accent-soft);border-radius:.5rem;border-bottom-color:transparent}
+.tasks-workspace .work-list-select{padding:var(--s2)}
+.tasks-workspace .work-list-copy{gap:.15rem}
+.tasks-workspace .work-list-status,.tasks-workspace .work-list-copy .muted{font-weight:400;font-size:.875rem}

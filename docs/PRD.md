@@ -87,3 +87,6 @@ Public marketplace, auctions, payment custody/escrow, automated settlement, depa
 ## 9. Open decisions
 
 Provider and model allowlist, hosting budget, search provider access/terms, OAuth registration and review, retention periods, public/private runtime licensing, commercial model and evaluation thresholds remain subject to founder review. Do not disclose private startup repositories or credentials in this public project.
+
+## Owner-approved organisation secretary amendment (28 December 2026)
+The employer communicates through a designated creator-owned secretary, not per-employee chat. Each organisation retains isolated employment state, with one ordinary employee and one secretary during the pilot. Secretary memory is organisation-owned and limited to explicitly granted employer-owned employee records; it cannot see proprietary creator memory, secrets or other employers. Formal task delegation remains separate. See [UI05 design](UI05-ORGANISATION-SECRETARY.md).
