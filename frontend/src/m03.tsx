@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
@@ -9,10 +9,11 @@ import {isDeterministicRejection,RequestError} from './api';
 const errors:Record<string,string>={UNAUTHENTICATED:'Your session expired.',FORBIDDEN:'You do not have permission for this operation.',NOT_FOUND:'This record is not available to you.',INVALID_INPUT:'Check the required fields and supported values.',CONFLICT:'The server state conflicts with this request. Refresh and review.',STALE_REVISION:'The revision changed. Refresh and prepare a new approval.',INVALID_TRANSITION:'This state transition is unavailable.',IDEMPOTENCY_CONFLICT:'The earlier request does not match. Inspect server state.',PILOT_LIMIT:'The pilot limit has been reached.',UNAVAILABLE:'Execution or another required service is unavailable. Do not assume the operation succeeded.'};
 const safeError=(error:unknown)=>error instanceof RequestError?errors[error.code]??'The server could not confirm the operation.':error instanceof z.ZodError?'The server response did not match the supported contract.':'The request could not be confirmed.';
 const date=(value:string)=>new Date(value).toLocaleString();
-function LazySection({title,children}:{title:string;children:ReactNode}){
- const [open,setOpen]=useState(false);
+function LazySection({title,children,openRequest=0}:{title:string;children:ReactNode;openRequest?:number}){
+ const [open,setOpen]=useState(false);const trigger=useRef<HTMLButtonElement>(null);
+ useEffect(()=>{if(openRequest===0)return;setOpen(true);trigger.current?.focus({preventScroll:true});trigger.current?.scrollIntoView({block:'start',behavior:'auto'});},[openRequest]);
  // Mount only the selected scope; no eager inventory calls or shared polling.
- return <section className="m03-section"><button type="button" className="secondary" aria-expanded={open} onClick={()=>setOpen(x=>!x)}>{open?'Close '+title:title}</button>{open&&children}</section>;
+ return <section className="m03-section"><button ref={trigger} type="button" className="secondary" aria-expanded={open} onClick={()=>setOpen(x=>!x)}>{open?'Close '+title:title}</button>{open&&children}</section>;
 }
 function useRead<T>(api:Api,path:string,schema:z.ZodType<T>){
  return useQuery({queryKey:['m03',path],queryFn:({signal})=>api(path,schema,{signal}),retry:false,refetchOnWindowFocus:false});
@@ -70,7 +71,7 @@ function BuildPanel({api,agentId}:{api:Api;agentId:string}){
   {!query.error&&query.data&&<>{query.data.items.length===0&&<p className="muted">No package builds registered.</p>}{query.data.items.filter(b=>b.agentId===agentId).map(b=><BuildCard key={b.id} build={b}/>)}{query.data.items.some(b=>b.agentId!==agentId)&&<p role="alert" className="error">Unexpected artifact scope. Refusing to display those records.</p>}</>}
  </div>;
 }
-export function AgentArtifacts({api,agentId}:{api:Api;agentId:string}){return <LazySection title="Manage executable artifacts"><BuildPanel api={api} agentId={agentId}/></LazySection>}
+export function AgentArtifacts({api,agentId,openRequest=0}:{api:Api;agentId:string;openRequest?:number}){return <LazySection openRequest={openRequest} title="Manage executable artifacts"><BuildPanel api={api} agentId={agentId}/></LazySection>}
 
 const budgetFields=[['maxCostMicros','Maximum cost (USD micros)',100000000],['maxTokens','Maximum tokens',10000000],['maxToolCalls','Maximum tool calls',10000],['maxSeconds','Maximum execution seconds',86400],['maxComputeSeconds','Maximum compute resource-seconds',345600],['maxStorageBytes','Maximum storage bytes',104857600]] as const;
 const zeroBudget:C.M03Budget={maxCostMicros:0,maxTokens:0,maxToolCalls:0,maxSeconds:0,maxComputeSeconds:0,maxStorageBytes:0};
