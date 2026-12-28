@@ -1,7 +1,9 @@
 import {z} from 'zod';
-import {Id} from './base.js';
+import {Id,Name} from './base.js';
 
 export const M05_VERSION=1;
+/** Additive opt-in: v1 requests without this field retain their original scope. */
+export const M05_SECRETARY_RETRIEVAL_REVISION=1;
 export const M05_MAX_RETRIEVAL_BYTES=8192;
 export const M05_MAX_RETRIEVAL_ITEMS=16;
 export const M05_MAX_CANDIDATES=256;
@@ -31,8 +33,8 @@ export const M05SnapshotInput=z.strictObject({transferIds:z.array(Id).max(64).re
 export const M05Snapshot=z.strictObject({id:Id,digest:M05Digest,transferIds:z.array(Id).max(64),previousId:Id.nullable(),createdAt:M05Timestamp});
 export const M05AdoptInput=z.strictObject({pinId:Id,snapshotId:Id.nullable(),expectedRevision:M05Revision});
 export const M05Adoption=z.strictObject({pinId:Id,snapshotId:Id.nullable(),revision:M05Revision});
-export const M05Retrieve=z.strictObject({query:M05Text(512),tags:M05Tags,context:M05PortableContext,byteBudget:z.number().int().min(256).max(M05_MAX_RETRIEVAL_BYTES),limit:z.number().int().min(1).max(M05_MAX_RETRIEVAL_ITEMS)});
-export const M05RetrievedItem=z.strictObject({id:Id,scope:z.enum(['organization','employment','professional']),text:M05Text(4096),tags:M05Tags,confidence:z.number().int().min(0).max(100).nullable(),kind:z.enum(['fact','decision','commitment','procedure']),expiresAt:M05Timestamp.nullable(),digest:M05Digest});
+export const M05Retrieve=z.strictObject({query:M05Text(512),tags:M05Tags,context:M05PortableContext,byteBudget:z.number().int().min(256).max(M05_MAX_RETRIEVAL_BYTES),limit:z.number().int().min(1).max(M05_MAX_RETRIEVAL_ITEMS),includeSecretaryMemory:z.literal(true).optional()});
+export const M05RetrievedItem=z.strictObject({id:Id,scope:z.enum(['organization','employment','professional']),text:M05Text(4096),tags:M05Tags,confidence:z.number().int().min(0).max(100).nullable(),kind:z.enum(['fact','decision','commitment','procedure']),expiresAt:M05Timestamp.nullable(),digest:M05Digest,sourceEmployment:z.strictObject({id:Id,agentName:Name}).optional()}).refine(x=>x.sourceEmployment===undefined||(x.scope==='employment'&&x.kind!=='procedure'&&x.confidence===null));
 export const M05RetrievalResult=z.strictObject({snapshotId:Id.nullable(),items:z.array(M05RetrievedItem).max(M05_MAX_RETRIEVAL_ITEMS),bytesUsed:z.number().int().min(0).max(M05_MAX_RETRIEVAL_BYTES),truncated:z.boolean()});
 export const M05ProposalReceipt=z.strictObject({id:Id,state:z.literal('quarantined')});
 export type M05Retrieve=z.infer<typeof M05Retrieve>;

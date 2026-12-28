@@ -108,14 +108,14 @@ export function rankExperience(inputValue:unknown,sourceValue:unknown,nowMillis=
  const digestRows=new Map<string,string>();
  const ranked:{item:Item;score:number}[]=[];
  for(const item of source.items){
-  if(!wellFormed(item,source.snapshotId))throw new Error('M05_INVALID_RETRIEVAL_SOURCE');
+  if(item.sourceEmployment!==undefined&&input.includeSecretaryMemory!==true||!wellFormed(item,source.snapshotId))throw new Error('M05_INVALID_RETRIEVAL_SOURCE');
   const serialized=JSON.stringify(item);
   if(idRows.has(item.id)){
    if(idRows.get(item.id)!==serialized)throw new Error('M05_INVALID_RETRIEVAL_SOURCE');
    continue;
   }
   idRows.set(item.id,serialized);
-  const digestProjection=JSON.stringify([item.scope,item.kind,item.text,item.tags,item.confidence,item.expiresAt]);
+  const digestProjection=JSON.stringify([item.scope,item.kind,item.text,item.tags,item.confidence,item.expiresAt,item.sourceEmployment]);
   if(digestRows.has(item.digest)&&digestRows.get(item.digest)!==digestProjection)
    throw new Error('M05_INVALID_RETRIEVAL_SOURCE');
   digestRows.set(item.digest,digestProjection);

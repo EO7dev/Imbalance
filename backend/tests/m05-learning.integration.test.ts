@@ -4,7 +4,7 @@ import {randomUUID,randomBytes,createHash} from 'node:crypto';
 import pg from 'pg';
 import type {PoolClient} from 'pg';
 import {createWorkerStore} from '../src/modules/execution/store.js';
-import {M05Memory,M05Lesson,M05Transfer,M05Snapshot,M05Adoption,M05ProposalReceipt,M05RetrievedItem,M05RetrievalResult} from '@imbalance/contracts';
+import {M05Memory,M05Lesson,M05Transfer,M05Snapshot,M05Adoption,M05ProposalReceipt,M05RetrievedItem,M05RetrievalResult,SecretaryState,SecretaryGrant} from '@imbalance/contracts';
 const appUrl=process.env.TEST_DATABASE_URL,ownerUrl=process.env.TEST_MIGRATION_DATABASE_URL,workerUrl=process.env.TEST_WORKER_DATABASE_URL;
 if(!appUrl||!ownerUrl||!workerUrl)throw new Error('Real disposable M03 database roles required');
 for(const [address,role] of [[appUrl,'imbalance_app'],[ownerUrl,'imbalance_migrator'],[workerUrl,'imbalance_worker']] as const){
@@ -115,10 +115,61 @@ await test('M05 experience isolation and learning lifecycle real PostgreSQL',asy
  // node:test reports subtest failures but the subsequent steps must not trust
  // incomplete setup. Reading the authoritative row also verifies persistence.
  const aMem=(await listMemory(A,a,null)).find(m=>m.key==='shared');assert.ok(aMem);initialMemory=aMem;
+ await t.test('secretary slot, current employer grants, bounded retrieval and exact revocation receipt',async()=>{
+  const makeInvite=async()=>{const consent=createHash('sha256').update(randomBytes(32).toString('hex')).digest('hex');await app(A,'SELECT imbalance.issue_offer_consent($1,$2,$3,$4) v',[a.org,agent,consent,randomUUID()]);return id(await app(creator,'SELECT imbalance.offer_employment_with_consent($1,$2,$3) v',[agent,consent,randomUUID()]));};
+  const one=await makeInvite(),two=await makeInvite();
+  const accept=(invite:string)=>app(A,'SELECT imbalance.accept_secretary_invite($1,$2) v',[invite,a.org]);
+  const race=await Promise.allSettled([accept(one),accept(two)]);
+  assert.equal(race.filter(x=>x.status==='fulfilled').length,1);
+  assert.equal(race.filter(x=>x.status==='rejected'&&String(x.reason).includes('PILOT_LIMIT')).length,1);
+  const index=race.findIndex(x=>x.status==='fulfilled'),winner=index===0?one:two;
+  const secretary=id(await accept(winner));
+  await assert.rejects(()=>app(A,'SELECT imbalance.accept_invite($1,$2) v',[winner,a.org]),/IDEMPOTENCY_CONFLICT/);
+  await assert.rejects(()=>app(B,'SELECT imbalance.accept_secretary_invite($1,$2) v',[winner,b.org]),/NOT_FOUND/);
+  const summary=SecretaryState.parse(await app(A,'SELECT imbalance.m07_secretary($1) v',[a.org]));assert.equal(summary.secretary?.id,secretary);assert.equal(summary.grants.length,0);
+  await assert.rejects(()=>app(B,'SELECT imbalance.m07_secretary($1) v',[a.org]),/NOT_FOUND/);
+  await assert.rejects(()=>acting(A,c=>c.query('SELECT * FROM imbalance.m05_secretary_grants')),/permission denied/i);
+  await assert.rejects(()=>worker.query('SELECT * FROM imbalance.m05_secretary_grants'),/permission denied/i);
+  const intent=id(await app(A,'SELECT imbalance.prepare_deployment($1,$2,$3,1,0,$4::jsonb,$5) v',[a.org,secretary,version,json(config.capabilities),randomUUID()]));
+  await app(A,'SELECT imbalance.confirm_deployment($1,$2,$3,1,$4) v',[a.org,secretary,intent,randomUUID()]);
+  const ei=id(await app(A,'SELECT imbalance.m03_prepare_execution($1,$2,$3,$4,$5,$6,1,1,NULL,$7::jsonb,$8::jsonb,$9) v',[a.org,secretary,artifact,digest,version,fp,json(config.capabilities),json(budget),randomUUID()]));
+  const pin=id(await app(A,'SELECT imbalance.m03_confirm_execution($1,$2,$3,$4) v',[a.org,secretary,ei,randomUUID()]));
+  const messageId=randomUUID(),message={pinId:pin,eventId:messageId,message:'Summarise the organisation decision',parent:null};
+  await assert.rejects(()=>app(A,'SELECT imbalance.m07_secretary_send($1,$2,$3,$4::jsonb) v',[a.org,a.emp,messageId,json(message)]),/NOT_FOUND/);
+  const queued=await app(A,'SELECT imbalance.m07_secretary_send($1,$2,$3,$4::jsonb) v',[a.org,secretary,messageId,json(message)]);
+  assert.deepEqual(await app(A,'SELECT imbalance.m07_secretary_send($1,$2,$3,$4::jsonb) v',[a.org,secretary,messageId,json(message)]),queued);
+  const run=await claim();assert.equal(run.employmentId,secretary);
+  try{
+   const opted={...retrieveBody,includeSecretaryMemory:true};
+   const first=getItems(await retrieve(run,1,opted));assert.ok(first.some(x=>x.scope==='organization'));assert.ok(first.every(x=>x.sourceEmployment===undefined));assert.ok(first.every(x=>!x.text.includes('B organization')&&!x.text.includes('A employment-only')));
+   const grantBody={secretaryId:secretary,sourceEmploymentId:a.emp,secretaryRevision:1,sourceRevision:1,expectedRevision:0,enabled:true};
+   const grant=async(body:unknown,key=randomUUID())=>SecretaryGrant.parse(await app(A,'SELECT imbalance.m05_secretary_grant($1,$2,$3::jsonb) v',[a.org,key,json(body)]));
+   await assert.rejects(()=>grant({...grantBody,sourceEmploymentId:b.emp}),/NOT_FOUND/);
+   const k=randomUUID(),granted=await grant(grantBody,k);assert.equal(granted.current,true);assert.deepEqual(await grant(grantBody,k),granted);
+   await assert.rejects(()=>grant({...grantBody,enabled:false},k),/IDEMPOTENCY_CONFLICT/);
+   const old=getItems(await retrieve(run,2));assert.ok(old.every(x=>x.sourceEmployment===undefined));
+   const cross=getItems(await retrieve(run,3,opted));assert.ok(cross.some(x=>x.text==='A employment-only secret'&&x.sourceEmployment?.id===a.emp));assert.ok(cross.every(x=>!x.text.includes('B employment')&&!x.text.includes('B organization')));
+   assert.equal(await current(run,3),true);
+   const revoked=await grant({...grantBody,expectedRevision:1,enabled:false});assert.equal(revoked.current,false);assert.equal(await current(run,3),false);
+   await assert.rejects(()=>retrieve(run,3,opted),/FORBIDDEN/);
+   const restored=await grant({...grantBody,expectedRevision:2});assert.equal(restored.current,true);assert.equal(await current(run,3),false);
+   assert.ok(getItems(await retrieve(run,4,opted)).some(x=>x.sourceEmployment?.id===a.emp));
+   await grant({...grantBody,expectedRevision:3,enabled:false});
+   assert.equal(await current(run,4),false);
+   await assert.rejects(()=>grant({...grantBody,expectedRevision:4,sourceRevision:2}),/STALE_REVISION/);
+   await grant({...grantBody,expectedRevision:4});
+  }finally{await finish(run,'failed')}
+  await app(A,"SELECT imbalance.transition_employment($1,$2,'suspended',1) v",[a.org,secretary]);
+  const suspended=SecretaryState.parse(await app(A,'SELECT imbalance.m07_secretary($1) v',[a.org]));assert.equal(suspended.secretary?.status,'suspended');assert.equal(suspended.grants[0]?.current,false);
+  await assert.rejects(()=>app(A,'SELECT imbalance.m07_secretary_send($1,$2,$3,$4::jsonb) v',[a.org,secretary,randomUUID(),json({...message,eventId:randomUUID()})]),/NOT_FOUND/);
+  await app(A,"SELECT imbalance.transition_employment($1,$2,'active',2) v",[a.org,secretary]);
+  const restored=SecretaryState.parse(await app(A,'SELECT imbalance.m07_secretary($1) v',[a.org]));assert.equal(restored.secretary?.revision,3);assert.equal(restored.grants[0]?.current,false);
+ });
  await t.test('fenced retrieval scope, budgets and evidence quarantine',async()=>{
   [runA,runB]=await claimBoth();
   await assert.rejects(()=>retrieve({...runA,fence:runB.fence},1),/NOT_FOUND/);
   await assert.rejects(()=>retrieve(runA,1,{...retrieveBody,tags:null}),/INVALID_INPUT/);
+  await assert.rejects(()=>retrieve(runA,1,{...retrieveBody,includeSecretaryMemory:true}),/FORBIDDEN/);
   await assert.rejects(()=>retrieve(runA,1,{...retrieveBody,byteBudget:8192}),/BUDGET_EXHAUSTED/);
   const candidates=await retrieve(runA,1),items=getItems(candidates);
   assert.equal(candidates.snapshotId,null);assert.deepEqual(items.map(x=>x.text).sort(),[initialMemory.text,'A employment-only secret'].sort());

@@ -135,6 +135,7 @@ export function m05RetrievalMatchesRequest(input:M05Retrieve,result:M05Retrieval
  if(result.items.length>input.limit||result.bytesUsed>input.byteBudget||result.bytesUsed!==size(JSON.stringify(result)))return false;
  const ids=new Set<string>(),digests=new Set<string>();
  for(const item of result.items){
+  if(item.sourceEmployment!==undefined&&input.includeSecretaryMemory!==true)return false;
   if(ids.has(item.id)||digests.has(item.digest))return false;
   ids.add(item.id);digests.add(item.digest);
   if(item.scope==='professional'){
