@@ -39,6 +39,13 @@ test('Organisation roster, contextual conversation evidence and real delegation 
   const inspector=page.getByRole('region',{name:'Response details'});
   await expect(inspector.getByText(f.evidence,{exact:true})).toBeVisible();
   await expect(inspector.getByText('Agent-submitted evidence; not an independent verification.')).toBeVisible();
+  await expect(inspector.getByText('Work submitted',{exact:true}).first()).toBeVisible();
+  await expect(inspector.getByRole('region',{name:'Deliverables'})).toContainText(f.evidence);
+  await expect(inspector.getByText('Recorded request data',{exact:true})).not.toBeVisible();
+  await inspector.getByText('Technical details',{exact:true}).click();
+  await expect(inspector.getByText('Recorded request data',{exact:true})).toBeVisible();
+  await inspector.getByText('Technical details',{exact:true}).click();
+  expect(await page.evaluate(()=>('__m07Injected' in window))).toBe(false);
   if(mobile)await expect(conversation.locator('.conversation-main')).not.toBeVisible();
   else await expect(conversation.locator('.conversation-main')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBe(0);
@@ -47,7 +54,12 @@ test('Organisation roster, contextual conversation evidence and real delegation 
   await expect(conversation.getByRole('button',{name:'View response and evidence'})).toBeFocused();
   await expect(inspector).toHaveCount(0);
   // Use the canonical assignment form; assert real durable queued state, not fake execution.
-  await page.getByRole('button',{name:'Work',exact:true}).click();
+  await page.getByRole('button',{name:'Tasks',exact:true}).click();
+  const taskList=page.getByRole('region',{name:'Task list',exact:true});
+  await expect(taskList.getByRole('button',{name:'All tasks',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(taskList.locator('.work-list-record')).toHaveCount(4);
+  await expect(taskList.getByText('Synthetic M07 feedback task',{exact:true})).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'New task',exact:true})).toBeVisible();
   await page.getByLabel('Assignment objective').fill('Compare three product positioning claims.');
   await page.getByLabel('Acceptance criteria').fill('List sources and mark unsupported claims.');
   const assignment=page.getByRole('button',{name:'Queue assignment',exact:true});
@@ -66,7 +78,7 @@ test('Organisation roster, contextual conversation evidence and real delegation 
   expect(submissions).toHaveLength(1);expect(submissions[0]?.key).toBeTruthy();
   const back=mobile?page.getByRole('link',{name:'Employees',exact:true}):roster.getByRole('link',{name:'All employees'});
   page.once('dialog',d=>void d.dismiss());await back.click();
-  await expect(page.getByRole('button',{name:'Work',exact:true})).toHaveAttribute('aria-current','page');
+  await expect(page.getByRole('button',{name:'Tasks',exact:true})).toHaveAttribute('aria-current','page');
   await expect(page.getByText('Submission outcome unknown.',{exact:false})).toBeVisible();
   page.once('dialog',d=>void d.accept());
   const sent=page.waitForResponse(r=>new URL(r.url()).pathname===base+'/tasks'&&r.request().method()==='POST');
@@ -74,6 +86,8 @@ test('Organisation roster, contextual conversation evidence and real delegation 
   const response=await sent;expect(response.ok()).toBe(true);
   const record=C.M03TaskDetail.parse(await response.json());expect(record.state).toBe('queued');expect(committed?.id).toBe(record.id);
   expect(submissions).toHaveLength(2);expect(submissions[1]).toEqual(submissions[0]);
+  await expect(taskList.locator('.work-list-record')).toHaveCount(5);
+  await expect(taskList.getByText('Synthetic M07 feedback task',{exact:true})).toHaveCount(0);
   await expect(page.getByText('Request acknowledged.',{exact:false})).toBeVisible();
   const read=await page.request.get(base+'/tasks/'+record.id,{headers:{authorization}});expect(read.ok()).toBe(true);
   const persisted=C.M03TaskDetail.parse(await read.json());expect(persisted.id).toBe(record.id);expect(persisted.state).toBe('queued');expect(persisted.runs).toHaveLength(0);

@@ -121,7 +121,7 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await expect(pendingBand.getByText(/previousDeliverable/)).toHaveCount(0);
   if(process.env.UI02_PREVIEW==='1')await employer.locator('.organization-overview').screenshot({path:testInfo.outputPath('ui02-pending.png')});
   await pendingTask.click();
-  await expect(employer.getByRole('button',{name:'Work',exact:true})).toHaveAttribute('aria-current','page');
+  await expect(employer.getByRole('button',{name:'Tasks',exact:true})).toHaveAttribute('aria-current','page');
   await expect(employer.getByRole('heading',{name:'Task evidence',exact:true})).toBeVisible();
   await expect(employer.getByRole('status',{name:'Live synchronization'})).toHaveText('connected');
   const work=employer.locator('.m02-card').filter({hasText:'message · Queued — not executed'});
