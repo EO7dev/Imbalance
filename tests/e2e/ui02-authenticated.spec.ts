@@ -52,6 +52,14 @@ test('UI02 named employee and compact spatial status rows and direct detail link
    expect(geometry.firstLine&&geometry.onlyDateBelow).toBe(true);
   }
   expect(await overview.locator('.work-bands').evaluate(el=>parseFloat(getComputedStyle(el).rowGap))).toBeGreaterThanOrEqual(32);
+  // UI06: both sections share one surface and their category counts share an
+  // exact right edge. A flat section must not become a stack of nested cards.
+  const countEdges=await overview.locator('.band-count').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().right));
+  expect(Math.max(...countEdges)-Math.min(...countEdges)).toBeLessThan(1.5);
+  await expect(overview).toHaveCSS('box-shadow','none');
+  await expect(page.getByRole('article',{name:'Organization structure'})).toHaveCSS('box-shadow','none');
+  await expect(page.locator('.organization-overview')).toHaveCSS('background-color','rgb(255, 255, 255)');
+
   await expect(incomplete.locator('.task-list li')).toHaveCount(7);
   await expect(incomplete.getByRole('link',{name:/View details/})).toHaveCount(7);
   await expect(pending.locator('.task-list li')).toHaveCount(1);

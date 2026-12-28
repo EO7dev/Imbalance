@@ -46,6 +46,12 @@ test('Organisation roster, contextual conversation evidence and real delegation 
   await expect(page.getByRole('status',{name:'Live synchronization'})).toHaveText('connected');
   await expect(page.getByRole('button',{name:'Chat',exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Tasks',exact:true})).toHaveAttribute('aria-current','page');
+  const tabs=page.getByRole('navigation',{name:'Employee workspace'});
+  const tabGeometry=await tabs.getByRole('button').evaluateAll(nodes=>nodes.map(n=>({top:n.getBoundingClientRect().top,height:n.getBoundingClientRect().height})));
+  expect(tabGeometry.every(v=>v.height>=44)).toBe(true);
+  if(mobile){expect(Math.max(...tabGeometry.map(v=>v.top))-Math.min(...tabGeometry.map(v=>v.top))).toBeLessThan(1);await expect(tabs).toHaveCSS('overflow-x','auto');}
+  await expect(tabs.getByRole('button',{name:'Tasks',exact:true})).toHaveCSS('border-bottom-color','rgb(87, 89, 170)');
+
   await expect(page.getByRole('heading',{name:f.agentName,exact:true})).toBeVisible();
   await expect(page.locator('.organisation-employee-heading')).toContainText('Growth & Research');
   if(mobile){await expect(roster).not.toBeVisible();await layout(page,page.getByRole('link',{name:'Employees',exact:true}));}
