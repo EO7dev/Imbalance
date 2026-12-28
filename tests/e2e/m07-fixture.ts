@@ -25,7 +25,7 @@ function disposableUrl(variable:string,role:string){
 // prerequisite records are synthesized using the disposable migrator, as in
 // existing M03 database tests; no agent is run, no provider is contacted, and
 // no production path can mark a fixture connection verified.
-export async function fixture(device?:string){
+export async function fixture(device?:string,display?:{agentName:string;orgName:string}){
  const issuer='https://127.0.0.1:3443';
  // Separate authenticated fixture identity from the M02 creator's probe quota.
  const syntheticCreator='fixture-collaborator';
@@ -39,7 +39,7 @@ export async function fixture(device?:string){
  };
  const close=()=>Promise.all([app.end(),worker.end(),owner.end()]);
  try{
-  const key=randomUUID(),agentName=device?(device==='mobile'?'Morgan':'Avery'):'Research Associate '+key.slice(0,8),orgName=device?(device==='mobile'?'Meridian Research Studio':'Northstar Research Studio'):'Northstar Research '+key.slice(0,8);
+  const key=randomUUID(),agentName=display?.agentName??(device?(device==='mobile'?'Morgan':'Avery'):'Research Associate '+key.slice(0,8)),orgName=display?.orgName??(device?(device==='mobile'?'Meridian Research Studio':'Northstar Research Studio'):'Northstar Research '+key.slice(0,8));
   const agent=C.Id.parse(await exec('creator','SELECT imbalance.create_agent($1,$2) v',[agentName,randomUUID()]));
   const creator=C.Id.parse((await owner.query<Row>('SELECT creator_id FROM imbalance.agents WHERE id=$1',[agent])).rows[0]?.creator_id);
   const artifact=randomUUID(),build=randomUUID(),digest='f'.repeat(64),commit='a'.repeat(40),repository='fixture/m07-ui',repositoryId=Number.parseInt(key.replace(/-/g,'').slice(0,10),16)+1;

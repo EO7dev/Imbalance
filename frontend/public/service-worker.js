@@ -40,7 +40,7 @@ function offlineDocument() {
 }
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
-const WORKSPACE_PATH = new RegExp('^/org/' + UUID + '(?:/employee/' + UUID + ')?/?$');
+const WORKSPACE_PATH = new RegExp('^/org/' + UUID + '(?:/employee/' + UUID + '|/organisation)?/?$');
 
 self.addEventListener('fetch', event => {
   const request = event.request;
