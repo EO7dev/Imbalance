@@ -19,11 +19,18 @@ test('Organisation roster, contextual conversation evidence and real delegation 
   await page.getByRole('link',{name:'← Dashboard'}).click();
   const open=page.getByRole('link',{name:'Open organisation'});await layout(page,open);
   // A real scoped response with a substituted employer must never expose the roster.
-  await page.route('**/organizations/'+f.org+'/employments',async route=>{
+  let substitutedRoster=false;
+  const rosterPattern='**/organizations/'+f.org+'/employments';
+  await page.route(rosterPattern,async route=>{
+   // The dashboard may still have its own legitimate refetch in flight.
+   // Substitute only the destination roster request, not the dashboard read.
+   if(!new URL(page.url()).pathname.endsWith('/organisation')||substitutedRoster){await route.continue();return;}
+   substitutedRoster=true;
    const real=await route.fetch();expect(real.ok()).toBe(true);
    const body=await real.json();await route.fulfill({response:real,json:{...body,items:body.items.map((e:unknown)=>({...C.Employment.parse(e),organizationId:f.otherOrg}))}});
-  },{times:1});
+  });
   await open.click();await expect(page.getByText('Workspace unavailable.',{exact:true})).toBeVisible();
+  expect(substitutedRoster).toBe(true);await page.unroute(rosterPattern);
   await expect(page.getByRole('complementary',{name:'Organisation employees'})).toHaveCount(0);
   await page.goBack();await expect(open).toBeVisible();await open.click();
   await expect(page.getByRole('heading',{name:'Organisation',exact:true})).toBeVisible();
