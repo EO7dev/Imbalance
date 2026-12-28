@@ -1,6 +1,8 @@
 import {test,expect,devices} from '@playwright/test';
 import type {Page,Locator} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
+import * as C from '@imbalance/contracts';
+import {projectSetup} from '../../frontend/src/studio-setup-projection.js';
 
 const employees=(page:Page)=>page.locator('article').filter({has:page.getByRole('heading',{name:'Employees',exact:true})});
 const offers=(page:Page)=>page.locator('article').filter({has:page.getByRole('heading',{name:'Employment offers',exact:true})});
@@ -106,7 +108,7 @@ test('M02 stores no browser secret, reconciles a lost response, isolates two emp
       page.on('response',response=>{
         const path=new URL(response.url()).pathname;if(!path.startsWith('/api/v1/'))return;
         const status=String(response.status());traffic[status]=(traffic[status]??0)+1;
-        if(response.headers()['retry-after'])rateLimited++;
+        if(response.headers()['retry-after']){rateLimited++;console.log('M02 ingress guard response',path.replace(/[a-f0-9-]{36}/g,':id'));}
         if(page===creator&&path==='/api/v1/studio/providers'&&response.request().method()==='GET')providerResponses.push({status:response.status(),retryAfter:response.headers()['retry-after']??null,method:'GET'});
       });
     }
@@ -193,6 +195,30 @@ test('M02 stores no browser secret, reconciles a lost response, isolates two emp
     await expect(version.getByText('published',{exact:true})).toBeVisible();
     expect([...new Set(versionRequests)]).toEqual([agentId]);
     console.log('M02 browser phase: immutable version published; unopened versions not requested');
+    // UI07 resumes from real immutable configuration, not a wizard flag.
+    await agent.getByRole('button',{name:'Resume setup',exact:true}).click();
+    const guide=agent.getByRole('region',{name:'Guided setup'});
+    await expect(guide.getByRole('heading',{name:'Register and verify the package',exact:true})).toBeVisible();
+    await expect(guide.getByText('No verified package; register an exact GitHub commit.',{exact:true})).toBeVisible();
+    await expect(guide.getByText(/Blocked: live sandbox/)).toBeVisible();
+    await expect(guide.getByText(/^Version published for development review/)).toBeVisible();
+    await expect(unopened.getByRole('region',{name:'Guided setup'})).toHaveCount(0);
+    const go=guide.getByRole('button',{name:'Continue',exact:true});
+    await assertLayout(creator,go);await go.click();
+    await expect(agent.getByRole('heading',{name:'Executable artifacts',exact:true})).toBeVisible();
+    await expect(agent.getByRole('button',{name:'Close Manage executable artifacts',exact:true})).toBeFocused();
+    await expect(agent.getByText('No package builds registered.',{exact:true})).toBeVisible();
+    // Fail closed on a bounded read failure, then explicitly re-read.
+    const buildPattern='**/api/v1/studio/agents/'+agentId+'/artifact-builds';
+    await creator.route(buildPattern,async r=>{if(r.request().method()==='GET'){await r.abort('failed');return;}await r.continue();});
+    await guide.getByRole('button',{name:'Refresh setup'}).click();
+    await expect(guide.getByRole('alert')).toContainText('Current setup could not be verified.');
+    await expect(guide.getByRole('list',{name:'Setup milestones'})).toHaveCount(0);
+    await creator.unroute(buildPattern);await guide.getByRole('button',{name:'Refresh setup'}).click();
+    await expect(guide.getByRole('heading',{name:'Register and verify the package',exact:true})).toBeVisible();
+    if(process.env.UI07_PREVIEW==='1')await guide.screenshot({path:testInfo.outputPath('creator-setup.png')});
+    expect([...new Set(versionRequests)]).toEqual([agentId]);
+
 
     const consentB=await consent(friend,agentId);
     await openOrg(creator,nameA);const consentA=await consent(creator,agentId);
@@ -226,6 +252,13 @@ test('M02 stores no browser secret, reconciles a lost response, isolates two emp
     await noStoredSecret(friend,secret);
 
     console.log('M02 browser phase: two employments and redacted reads verified');
+    await creator.getByRole('link',{name:'Studio'}).click();
+    await agent.getByRole('button',{name:'Resume setup',exact:true}).click();
+    await expect(guide.getByText('A development offer was accepted. This does not confirm current employment or deployment approval.',{exact:true})).toBeVisible();
+    await expect(guide.getByText('Verified only in the employer’s workspace. The creator’s offer is not approval.',{exact:true})).toBeVisible();
+    await expect(guide.getByRole('heading',{name:'Register and verify the package',exact:true})).toBeVisible();
+    await expect(guide.getByRole('button',{name:'Refresh setup'})).toBeEnabled();
+
     const versionId=await prepare(friend,role);
     // The employer may not enlarge the exact approval after it was prepared.
     await employees(friend).getByRole('checkbox',{name:/email\.send · metadata only/}).check();
@@ -307,6 +340,25 @@ test('M02 stores no browser secret, reconciles a lost response, isolates two emp
     await expect(friend.getByText(privateMarker,{exact:true})).toHaveCount(0);
     expect([...new Set(versionRequests)]).toEqual([agentId]);
     expect(rateLimited).toBe(0);
+    expect(Object.values(traffic).reduce((total,n)=>total+n,0)).toBeLessThan(200);
     console.log('M02 browser API response counts',JSON.stringify({traffic,rateLimited,providerReads:providerResponses.length,versionScopes:new Set(versionRequests).size}));
   }finally{await Promise.all(contexts.map(context=>context.close()));}
+});
+
+test('UI07 setup projection rejects wrong scope and never turns published or accepted into executable readiness',()=>{
+ const id=randomUUID(),credentialId=randomUUID(),now=Date.parse('2026-12-28T08:00:00Z'),ts=new Date(now).toISOString();
+ const provider=C.ProviderConnection.parse({id:credentialId,name:'Fixture',provider:'openrouter',model:'fixture/model',endpoint:'fixture/route',revision:1,state:'ready',validatedAt:ts,lastFailure:null});
+ const version=C.CreatorVersion.parse({id:randomUUID(),agentId:id,credentialId,provider:'openrouter',model:provider.model,endpoint:provider.endpoint,configuration:{role:'Research',instructions:'Use sources',responsibilities:['Research'],procedures:['Review'],capabilities:[],limits:{maxTokens:100,maxToolCalls:0,maxSeconds:60,maxCostMicros:100}},fingerprint:'a'.repeat(64),state:'published',createdAt:ts,publishedAt:ts,revokedAt:null});
+ const offer=C.Invite.parse({id:randomUUID(),agentId:id,agentName:'Example',organizationId:randomUUID(),status:'accepted',expiresAt:ts});
+ const release=C.M08Readiness.parse({productionReady:false,certification:'blocked',sandbox:'blocked',provider:'blocked',pilot:'blocked',reason:'independent_live_verification_required'});
+ const state={providers:{items:[provider],next:null},versions:{items:[version],next:null},builds:{items:[]},offers:{items:[offer],next:null},release};
+ const result=projectSetup(id,state,now);
+ expect(result.destination).toBe('package');
+ expect(result.milestones.find(m=>m.label==='Employer approval')?.tone).toBe('unknown');
+ expect(result.milestones.find(m=>m.label==='Live execution')?.tone).toBe('blocked');
+ expect(projectSetup(id,state,now+15*60*1000).destination).toBe('provider');
+ expect(()=>projectSetup(id,{...state,versions:{items:[{...version,agentId:randomUUID()}],next:null}},now)).toThrow('inconsistent');
+ expect(()=>projectSetup(id,{...state,offers:{items:[offer,offer],next:null}},now)).toThrow('inconsistent');
+ const incomplete=projectSetup(id,{...state,providers:{items:[],next:randomUUID()}},now);
+ expect(incomplete.hasUnknown).toBe(true);expect(incomplete.milestones.find(m=>m.label==='Model access')?.tone).toBe('unknown');
 });

@@ -267,16 +267,18 @@ function VersionCard({api,agentId,record,refresh}:{api:Api;agentId:string;record
     <Feedback guard={state} read={refresh}/>
   </div>;
 }
-export function AgentVersions({api,agentId}:{api:Api;agentId:string}){
+export function AgentVersions({api,agentId,openRequest=0}:{api:Api;agentId:string;openRequest?:number}){
+  const detailsRef=useRef<HTMLDetailsElement>(null),summaryRef=useRef<HTMLElement>(null);
+  useEffect(()=>{if(openRequest===0)return;const details=detailsRef.current;if(!details)return;details.open=true;summaryRef.current?.focus({preventScroll:true});details.scrollIntoView({block:'start',behavior:'auto'});},[openRequest]);
   const [open,setOpen]=useState(false);
   const [opened,setOpened]=useState(false);
   // Do not fan out private version reads/polls for every listed agent.
   // Keep an opened form and its mutation guard mounted when collapsed;
   // only its background queries pause until expanded again.
-  return <details className="m02-section m02-management" onToggle={event=>{
+  return <details ref={detailsRef} className="m02-section m02-management" onToggle={event=>{
     const expanded=event.currentTarget.open;setOpen(expanded);if(expanded)setOpened(true);
   }}>
-    <summary>Manage configuration and versions</summary>
+    <summary ref={summaryRef}>Manage configuration and versions</summary>
     {opened&&<AgentVersionsPanel api={api} agentId={agentId} active={open}/>}
   </details>;
 }

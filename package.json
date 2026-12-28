@@ -28,7 +28,7 @@
     "test:boundaries": "node --test scripts/check-boundaries.test.mjs",
     "test:secrets": "node scripts/check-secrets.mjs",
     "test:contracts": "npm run build -w @imbalance/contracts && node --test packages/contracts/tests/*.test.mjs",
-    "test:e2e:m02": "playwright test --config playwright.m02.config.ts",
+    "test:e2e:m02": "playwright test --config playwright.m02.config.ts --project=desktop && playwright test --config playwright.m02.config.ts --project=mobile",
     "test:e2e:m03": "playwright test --config playwright.m03.config.ts",
     "start:worker": "npm run start:worker -w @imbalance/backend",
     "test:e2e:m04": "playwright test --config playwright.m04.config.ts",

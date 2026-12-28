@@ -20,6 +20,7 @@ import {CreatorListing,EmploymentExport,ReleaseReadiness} from './m08';
 import { ArrowRight, Plus, LoaderCircle, UserRound, UsersRound, Settings2, MessageCircle, Plug, LibraryBig, BriefcaseBusiness, ShieldCheck, KeyRound, Bot, Network } from 'lucide-react';
 import { Feedback, OrganizationCard, SignInScreen, Workstation } from './foundation';
 import { OrganizationHome } from './organization-home';
+import { StudioSetup, type SetupDestination } from './studio-setup';
 import './styles.css';
 import './app-management.css';
 const statusSchema=z.strictObject({status:z.enum(['active','revoked'])});
@@ -85,6 +86,12 @@ function AgentOffers({api,id}:{api:Api;id:string}){
 
 function Studio({api}:{api:Api}){
  const qc=useQueryClient(),agents=usePage(api,'/agents',C.Agent);
+ const [selected,setSelected]=useState<string|null>(null),[navigation,setNavigation]=useState<{agentId:string;destination:SetupDestination;request:number}|null>(null);
+ const navigationCount=useRef(0);
+ function navigateSetup(agentId:string,destination:SetupDestination){
+  if(destination==='provider'||destination==='release'||destination==='offer'){const anchor=destination==='provider'?'studio-providers':destination==='release'?'studio-release':'studio-offer-'+agentId;const element=document.getElementById(anchor);element?.scrollIntoView({block:'start',behavior:'auto'});element?.focus({preventScroll:true});return;}
+  setNavigation({agentId,destination,request:++navigationCount.current});
+ }
  const records=!agents.error?agents.data?.items:undefined;
  return <section className="studio-workspace"><header className="management-header"><div><h1>Studio</h1><p className="muted">Build, improve and offer your own AI employees.</p></div><a className="management-primary-link" href="#studio-new-agent"><Plus aria-hidden="true"/> New agent</a></header>
  <nav className="management-jump" aria-label="Studio sections"><a href="#studio-agents"><Bot aria-hidden="true"/>Your agents</a><a href="#studio-providers"><KeyRound aria-hidden="true"/>Model access</a><a href="#studio-release"><ShieldCheck aria-hidden="true"/>Release readiness</a></nav>
@@ -92,12 +99,13 @@ function Studio({api}:{api:Api}){
  {agents.isPending&&<Loading/>}<ErrorText error={agents.error}/>{records?.length===0&&<div className="panel management-empty"><Bot aria-hidden="true"/><h3>No agents yet</h3><p>Create an identity to begin configuring your employee.</p></div>}
  {records?.map(a=><article className="panel studio-agent" key={a.id}><header className="studio-agent-heading"><span className="organisation-avatar"><Bot aria-hidden="true"/></span><div><h2>{a.name}</h2><p className="muted">Agent identity · execution depends on an approved deployment</p></div></header>
  <p className="muted studio-agent-id">Agent ID: <code className="break" aria-label="Agent ID">{a.id}</code></p>
- <section className="studio-stage"><h3><Network aria-hidden="true"/> Build</h3><AgentVersions api={api} agentId={a.id}/><AgentArtifacts api={api} agentId={a.id}/></section>
+ <button type="button" className="secondary studio-resume" aria-expanded={selected===a.id} onClick={()=>{setNavigation(null);setSelected(v=>v===a.id?null:a.id)}}>{selected===a.id?'Close setup guide':'Resume setup'} <ArrowRight aria-hidden="true"/></button>{selected===a.id&&<StudioSetup key={a.id} api={api} agent={a} onNavigate={destination=>navigateSetup(a.id,destination)}/>}
+ <section className="studio-stage"><h3><Network aria-hidden="true"/> Build</h3><AgentVersions api={api} agentId={a.id} openRequest={navigation?.agentId===a.id&&navigation.destination==='version'?navigation.request:0}/><AgentArtifacts api={api} agentId={a.id} openRequest={navigation?.agentId===a.id&&navigation.destination==='package'?navigation.request:0}/></section>
  <section className="studio-stage"><h3><LibraryBig aria-hidden="true"/> Improve</h3><CreatorLearning api={api} agentId={a.id}/><CreatorTrust api={api} agentId={a.id}/></section>
- <section className="studio-stage"><h3><BriefcaseBusiness aria-hidden="true"/> Employment</h3><p className="muted">Development-only offers require a one-use consent code from the intended employer. Certified private hiring remains blocked.</p><AgentOffers api={api} id={a.id}/><CreatorListing api={api} agentId={a.id}/></section></article>)}
+ <section className="studio-stage" id={'studio-offer-'+a.id} tabIndex={-1}><h3><BriefcaseBusiness aria-hidden="true"/> Employment</h3><p className="muted">Development-only offers require a one-use consent code from the intended employer. Certified private hiring remains blocked.</p><AgentOffers api={api} id={a.id}/><CreatorListing api={api} agentId={a.id}/></section></article>)}
  <Pager next={agents.data?.next} hasPrevious={agents.hasPrevious} onNext={agents.next} onReset={agents.reset}/></section>
  <section id="studio-new-agent" className="panel management-anchor"><h2>Create agent</h2><NameForm label="Agent name" action={async(name,key)=>{const result=await api('/agents',C.Agent,{method:'POST',body:{name},key});if(result.name!==name)throw new Error('Creation acknowledgement does not match this agent.');agents.reset();await qc.invalidateQueries({queryKey:['/agents']});}}/></section>
- <section id="studio-providers" className="management-anchor"><ProviderStudio api={api}/></section><section id="studio-release" className="panel management-anchor"><h2>Release readiness</h2><ReleaseReadiness api={api}/></section></section>
+ <section id="studio-providers" className="management-anchor" tabIndex={-1}><ProviderStudio api={api}/></section><section id="studio-release" className="panel management-anchor" tabIndex={-1}><h2>Release readiness</h2><ReleaseReadiness api={api}/></section></section>
 }
 function Members({api,id}:{api:Api;id:string}){
  const path=`/organizations/${id}/members`;const qc=useQueryClient();const members=usePage(api,path,C.Member);

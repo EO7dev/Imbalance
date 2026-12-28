@@ -25,3 +25,16 @@
 @media(prefers-reduced-motion:reduce){.management-primary-link{transition:none}}
 
 .management-anchor>.panel,.panel.studio-agent{box-shadow:none;border:1px solid var(--line);border-radius:.625rem}.studio-stage .m02-card,.management-anchor .m02-card{background:transparent;border-top:1px solid var(--line);border-radius:0;padding:var(--s3) 0}.management-jump a{color:var(--muted)}.management-jump a:hover,.management-jump a:focus-visible{color:var(--accent-strong)}.organisation-actions{gap:var(--s2) var(--s4)}.organisation-actions .management-primary-link{padding-inline:0;color:var(--muted)}@media(max-width:48rem){.organisation-actions{gap:0 var(--s3)}.organisation-actions .home-work-link,.organisation-actions .management-primary-link{font-size:.875rem}}
+
+/* UI07: one authoritative next action, then a ledger rather than a wizard
+   progress bar. Evidence states never infer executable readiness. */
+.studio-resume{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;border-color:var(--line);color:var(--accent-strong)}
+.studio-resume[aria-expanded=true]{background:var(--accent-soft)}
+.studio-setup{margin:var(--s3) 0 var(--s4);padding:var(--s4) 0;border-block:1px solid var(--line);min-width:0}
+.studio-setup-heading{display:flex;gap:var(--s3);align-items:flex-start;justify-content:space-between}
+.studio-setup-heading h3{margin:0}.studio-setup-heading p{margin:var(--s1) 0 var(--s3);font-size:.875rem}
+.studio-next{display:flex;gap:var(--s4);align-items:center;justify-content:space-between;flex-wrap:wrap;padding:var(--s3);border-inline-start:3px solid var(--accent);background:var(--accent-soft);border-radius:.375rem;min-width:0;margin:var(--s2) 0 var(--s3)}
+.studio-next>div{flex:1;min-width:min(14rem,100%)}.studio-next h4{font-size:var(--type-subhead);margin:var(--s1) 0}.studio-next p{font-size:.875rem;margin:0;color:var(--muted)}.studio-next-label{font-size:.875rem;color:var(--accent-strong);font-weight:700}
+.studio-milestones{list-style:none;margin:0;padding:0;min-width:0}.studio-milestones li{display:grid;grid-template-columns:1.25rem minmax(0,1fr);gap:var(--s3);padding:var(--s3) 0;border-bottom:1px solid var(--line);align-items:start;min-width:0}.studio-milestones li:last-child{border-bottom:0}
+.studio-milestones svg{width:1.125rem;height:1.125rem;margin-top:.15rem;color:var(--muted)}.studio-milestones li[data-tone=recorded] svg{color:var(--success)}.studio-milestones li[data-tone=blocked] svg{color:var(--warning)}.studio-milestones li[data-tone=unknown] svg{color:var(--warning)}.studio-milestones p{margin:var(--s1) 0 0;font-size:.875rem;color:var(--muted);line-height:var(--line-label)}
+@media(max-width:40rem){.studio-next>button{width:100%}.studio-setup{padding:var(--s3) 0}.studio-setup-heading h3{font-size:var(--type-subhead)}}
