@@ -25,6 +25,7 @@ async function createOrg(page:Page,name:string){
   await page.getByLabel('Organization name').fill(name);
   await page.getByRole('button',{name:'Create',exact:true}).click();
   await page.getByRole('link',{name:`${name} owner`}).click();
+    await page.getByRole('link',{name:'Manage organisation',exact:true}).click();
   await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
   await assertLayout(page,page.getByRole('button',{name:'Generate employment consent'}));
   const id=await page.locator('section .panel code').textContent();
@@ -65,6 +66,7 @@ test('two employers share one agent identity, not authority or deployment state'
     for(const [page,name] of [[creator,nameA],[friend,nameB]] as const){
       await page.getByRole('link',{name:'Organizations'}).click();
       await page.getByRole('link',{name:`${name} owner`}).click();
+    await page.getByRole('link',{name:'Manage organisation',exact:true}).click();
       const panel=offersPanel(page);
       await panel.getByLabel('Intended agent ID').fill(agentId!);
       await panel.getByRole('button',{name:'Generate employment consent'}).click();
@@ -81,8 +83,10 @@ test('two employers share one agent identity, not authority or deployment state'
     }
     await creator.getByRole('link',{name:'Organizations'}).click();
     await creator.getByRole('link',{name:`${nameA} owner`}).click();
+    await creator.getByRole('link',{name:'Manage organisation',exact:true}).click();
     await friend.getByRole('link',{name:'Organizations'}).click();
     await friend.getByRole('link',{name:`${nameB} owner`}).click();
+    await friend.getByRole('link',{name:'Manage organisation',exact:true}).click();
     for(const page of [creator,friend]){
       const offers=offersPanel(page); const offer=offers.locator('.item').filter({hasText:agentName});
       await offer.getByRole('button',{name:'Accept offer'}).click();
@@ -109,6 +113,11 @@ test('two employers share one agent identity, not authority or deployment state'
     await member.getByRole('link',{name:`${nameB} member`}).click();
     await expect(member.getByRole('article',{name:'Selected employee work status'}).getByText('Work records are available to the organization owner.')).toBeVisible();
     expect(memberWorkReads).toBe(0);
+    await expect(member.getByRole('link',{name:'Manage organisation',exact:true})).toHaveCount(0);
+    await member.evaluate(id=>{history.pushState(null,'',`/org/${id}/manage`);window.dispatchEvent(new PopStateEvent('popstate'));},orgB);
+    await expect(member.getByText('Workspace administration is unavailable.',{exact:true})).toBeVisible();
+    await expect(member.getByRole('heading',{name:'Employment offers',exact:true})).toHaveCount(0);
+    await member.goBack();
     await expect(employeePanel(member).getByText(agentName,{exact:true})).toBeVisible();
     await expect(employeePanel(member).getByRole('button',{name:'Terminate'})).toHaveCount(0);
     friend.once('dialog',dialog=>dialog.accept());
@@ -134,6 +143,7 @@ test('two employers share one agent identity, not authority or deployment state'
     await expect(employeePanel(creator).getByText('No employment relationships.')).toBeVisible();
     await creator.getByRole('link',{name:'Organizations'}).click();
     await creator.getByRole('link',{name:`${nameA} owner`}).click();
+    await creator.getByRole('link',{name:'Manage organisation',exact:true}).click();
     await expect(employeePanel(creator).getByText(/Employment: terminated/)).toBeVisible();
     // Reload clears the in-memory session; re-authentication must recover the exact
     // persisted relationship and deployment, not create a fresh record.
@@ -141,6 +151,7 @@ test('two employers share one agent identity, not authority or deployment state'
     await expect(creator.getByText(nameA,{exact:true})).toHaveCount(0);
     await login(creator,'creator');
     await creator.getByRole('link',{name:`${nameA} owner`}).click();
+    await creator.getByRole('link',{name:'Manage organisation',exact:true}).click();
     await expect(employeePanel(creator).getByText(/Employment: terminated/)).toBeVisible();
     await expect(employeePanel(creator).getByText(aDeployment!,{exact:true})).toBeVisible();
     await friend.getByRole('button',{name:'Sign out'}).click();await expect(friend.getByRole('button',{name:'Sign in securely'})).toBeVisible();
@@ -214,6 +225,8 @@ test('UI01 navigates the workstation with visible focus and acknowledges a real 
  await page.evaluate(()=>document.documentElement.style.removeProperty('font-size'));
  await card.click();await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
  await expect(organizations).toHaveAttribute('aria-current','page');
+ await expect(page.getByRole('heading',{name:'Employment offers',exact:true})).toHaveCount(0);
+ await page.getByRole('link',{name:'Manage organisation',exact:true}).click();
  await assertLayout(page,page.getByRole('button',{name:'Generate employment consent'}));
 });
 

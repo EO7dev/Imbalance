@@ -18,6 +18,7 @@ async function openOrg(page:Page,name:string){
   await page.getByRole('link',{name:'Organizations'}).click();
   await page.getByRole('link',{name:name+' owner',exact:true}).click();
   await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
+  await page.getByRole('link',{name:'Manage organisation',exact:true}).click();
 }
 async function createOrg(page:Page,name:string){
   await page.getByRole('link',{name:'Organizations'}).click();
@@ -25,6 +26,7 @@ async function createOrg(page:Page,name:string){
   await page.getByRole('button',{name:'Create',exact:true}).click();
   await page.getByRole('link',{name:name+' owner',exact:true}).click();
   await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
+  await page.getByRole('link',{name:'Manage organisation',exact:true}).click();
 }
 async function consent(page:Page,agentId:string){
   await offers(page).getByLabel('Intended agent ID').fill(agentId);

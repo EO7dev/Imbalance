@@ -8,6 +8,15 @@ test('Organisation roster, contextual conversation evidence and real delegation 
   const base='/api/v1/organizations/'+f.org+'/employments/'+f.employment,workspace='/org/'+f.org+'/employee/'+f.employment;
   let rateLimited=0;page.on('response',r=>{if(r.status()===503&&r.headers()['retry-after'])rateLimited++});
   await login(page,'friend');await openOrg(page,f.orgName);
+  await expect(page.getByRole('heading',{name:'Employment offers',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'Collaborators',exact:true})).toHaveCount(0);
+  const management=page.getByRole('link',{name:'Manage organisation',exact:true});
+  await layout(page,management);
+  await management.click();
+  await expect(page.getByRole('heading',{name:'Employment offers',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Collaborators',exact:true})).toBeVisible();
+  await expect(page.getByRole('article',{name:'Selected employee work status'})).toHaveCount(0);
+  await page.getByRole('link',{name:'← Dashboard'}).click();
   const open=page.getByRole('link',{name:'Open organisation'});await layout(page,open);
   // A real scoped response with a substituted employer must never expose the roster.
   await page.route('**/organizations/'+f.org+'/employments',async route=>{
@@ -42,8 +51,10 @@ test('Organisation roster, contextual conversation evidence and real delegation 
   await expect(inspector.getByText('Work submitted',{exact:true}).first()).toBeVisible();
   await expect(inspector.getByRole('region',{name:'Deliverables'})).toContainText(f.evidence);
   await expect(inspector.getByText('Recorded request data',{exact:true})).not.toBeVisible();
+  await expect(inspector.getByText(f.deliverableDigest,{exact:true})).not.toBeVisible();
   await inspector.getByText('Technical details',{exact:true}).click();
   await expect(inspector.getByText('Recorded request data',{exact:true})).toBeVisible();
+  await expect(inspector.getByText(f.deliverableDigest,{exact:true})).toBeVisible();
   await inspector.getByText('Technical details',{exact:true}).click();
   expect(await page.evaluate(()=>('__m07Injected' in window))).toBe(false);
   if(mobile)await expect(conversation.locator('.conversation-main')).not.toBeVisible();
@@ -60,6 +71,7 @@ test('Organisation roster, contextual conversation evidence and real delegation 
   await expect(taskList.locator('.work-list-record')).toHaveCount(4);
   await expect(taskList.getByText('Synthetic M07 feedback task',{exact:true})).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'New task',exact:true})).toBeVisible();
+  if(process.env.UI03_PREVIEW==='1')await page.locator('.organisation-workspace').screenshot({path:testInfo.outputPath('organisation-tasks.png')});
   await page.getByLabel('Assignment objective').fill('Compare three product positioning claims.');
   await page.getByLabel('Acceptance criteria').fill('List sources and mark unsupported claims.');
   const assignment=page.getByRole('button',{name:'Queue assignment',exact:true});
