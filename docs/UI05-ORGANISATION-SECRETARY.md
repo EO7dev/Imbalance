@@ -10,3 +10,11 @@ The organisation's existing employer-owned M05 facts/decisions/commitments and t
 
 ## Failure coverage
 Real PostgreSQL: simultaneous regular/secretary accept and same-slot conflicts; consent/role replay; unauthorized membership and guessed IDs; restricted roles; exact route/secretary identity; no data without grants; regular worker requesting secretary memory denied; wrong organisation, revoked/stale grants, source revocation between staging and delivery; bounded byte limits and idempotency; migration from existing rows. Browser desktop/mobile: organisation secretary route, separate Tasks, creation/consent, explicit grants, no employee chat composer, archived evidence links, missing secretary and offline fail closed. Preserve M01–M08 regression intent; no live providers until separately verified.
+
+## Local acceptance evidence (28 Dec 2026)
+
+- `npm run typecheck`, `npm run lint`, `npm run build`, `npm run test:secrets`: passed.
+- `npm test`: 176 passing Node cases; `npm run test:contracts`: 37 passing; `npm run test:boundaries`: 4 passing; `npm run test:auth`: 8 passing (repeated auth suite); `npm run test:oidc-fixture`: 6 passing. Zero failures, skipped, cancelled or todo in these runs.
+- `npm run test:integration` against disposable PostgreSQL 16 with restricted runtime/worker/evaluator roles and separately provisioned upgrade database: 99 passing, zero failures/skips; migrations 001–016 applied and replayed. The upgrade test preserves every original employment field and explicitly checks the new ordinary-role default.
+- `npm run test:e2e:m07` and `npm run test:e2e:ui03` with real PostgreSQL, actual API, local HTTPS OIDC and Chromium: 10 passing cases (8 authenticated desktop/mobile browser cases and 2 pure projections). Includes targeted secretary acceptance, exact conversation route, grant/revoke, ordinary employee task-only view, historical evidence, dropped acknowledgement recovery and deployment unavailable behavior.
+- Hosted full-suite CI, physical backup restoration of migration 016 and live provider/secretary execution are not verified by this local evidence. Do not treat an archived or configured secretary as executing; production remains blocked on existing infrastructure and release criteria.
