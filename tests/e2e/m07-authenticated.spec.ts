@@ -9,11 +9,11 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
  const device=devices[testInfo.project.name==='mobile'?'Pixel 7':'Desktop Chrome'];if(!device)throw new Error('Unknown profile');
  const {defaultBrowserType:_type,...settings}=device;
  const contexts=await Promise.all([0,1,2].map(()=>browser.newContext({...settings,baseURL:'http://127.0.0.1:5173',ignoreHTTPSErrors:true,serviceWorkers:'block'})));
- const f=await fixture();
+ const f=await fixture(undefined,undefined,true);
  try{
   const [employer,other,creator]=await Promise.all(contexts.map(c=>c.newPage()));if(!employer||!other||!creator)throw new Error('Missing browser page');
   let rateLimited=0;for(const page of [employer,other,creator])page.on('response',r=>{if(r.status()===503&&r.headers()['retry-after']){rateLimited++;console.log('M07 browser ingress guard response',new URL(r.url()).pathname,r.headers()['retry-after']);}});
-  const base='/api/v1/organizations/'+f.org+'/employments/'+f.employment,workspace='/org/'+f.org+'/employee/'+f.employment;
+  const base='/api/v1/organizations/'+f.org+'/employments/'+f.employment,workspace='/org/'+f.org+'/employee/'+f.employment,secretaryBase='/api/v1/organizations/'+f.org+'/secretary/'+f.employment;
   const otherMe=other.waitForRequest(r=>new URL(r.url()).pathname==='/api/v1/me'),creatorMe=creator.waitForRequest(r=>new URL(r.url()).pathname==='/api/v1/me');
   await Promise.all([login(employer,'friend'),login(other,'creator'),login(creator,'collaborator')]);
   const otherToken=(await otherMe).headers()['authorization'],creatorToken=(await creatorMe).headers()['authorization'];if(!otherToken||!creatorToken)throw new Error('Missing authenticated identities');
@@ -22,8 +22,9 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await openOrg(employer,f.orgName);
   const overview=employer.getByRole('article',{name:'Selected employee work status'});
   const tree=employer.getByRole('article',{name:'Organization structure'});
+  {const selector=tree.getByRole('button',{name:new RegExp(f.agentName)});await expect(selector).toBeVisible();if(await selector.getAttribute('aria-pressed')!=='true')await selector.click();}
   await expect(tree.getByRole('button',{name:new RegExp(f.agentName)})).toHaveAttribute('aria-pressed','true');
-  await expect(tree.getByText('Active employment',{exact:true})).toBeVisible();
+  await expect(tree.getByRole('button',{name:new RegExp(f.agentName)}).getByText('Active employment',{exact:true})).toBeVisible();
   await expect(overview.getByText('1 of 5 tasks completed',{exact:true})).toBeVisible();
   await expect(overview.getByText('4 of 5 tasks incomplete',{exact:true})).toBeVisible();
   const incomplete=overview.getByRole('region',{name:'Incomplete',exact:true});
@@ -48,8 +49,8 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await contexts[0]!.setOffline(true);
   await expect(employer.getByText('Offline. Workspace records are hidden until you reconnect.')).toBeVisible();
   await expect(tree).toHaveCount(0);await expect(overview).toHaveCount(0);
-  await contexts[0]!.setOffline(false);await expect(overview.getByText('1 of 5 tasks completed',{exact:true})).toBeVisible();
-  await employer.getByRole('link',{name:'Manage organisation',exact:true}).click();await employer.getByRole('link',{name:'Open employee workspace',exact:true}).click();
+  await contexts[0]!.setOffline(false);{const selector=tree.getByRole('button',{name:new RegExp(f.agentName)});await expect(selector).toBeVisible();if(await selector.getAttribute('aria-pressed')!=='true')await selector.click();}await expect(overview.getByText('1 of 5 tasks completed',{exact:true})).toBeVisible();
+  await employer.getByRole('link',{name:'Secretary',exact:true}).click();
   const token=(await current).headers()['authorization'];if(!token)throw new Error('Missing bearer authorization');
   await expect(employer.getByText('Runtime unavailable',{exact:true})).toBeVisible();
   await expect(employer.getByRole('status',{name:'Live synchronization'})).toHaveText('connected');
@@ -57,8 +58,20 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   const chatNav=employer.getByRole('button',{name:'Chat',exact:true});await chatNav.focus();await expect(chatNav).toBeFocused();await chatNav.press('Enter');
   await expect(chatNav).toHaveAttribute('aria-current','page');
   await expect(employer.getByText('Synthetic M07 feedback task',{exact:true})).toBeVisible();
+  const memory=employer.getByRole('heading',{name:'Memory access',exact:true});await expect(memory).toBeVisible();
+  const source=employer.locator('.secretary-memory-row').filter({hasText:'Research worker'});await expect(source.getByText('Not shared',{exact:true})).toBeVisible();
+  employer.once('dialog',d=>void d.accept());await source.getByRole('button',{name:'Grant access'}).click();await expect(source.getByText('Access granted',{exact:true})).toBeVisible();
+  if(process.env.UI05_PREVIEW==='1')await employer.locator('.organisation-workspace').screenshot({path:testInfo.outputPath('secretary-conversation.png')});
+  employer.once('dialog',d=>void d.accept());await source.getByRole('button',{name:'Revoke access'}).click();await expect(source.getByText('Not shared',{exact:true})).toBeVisible();
+
   await employer.getByRole('button',{name:'View response and evidence',exact:true}).click();
   await expect(employer.getByText(f.evidence,{exact:true})).toBeVisible();
+  const inspector=employer.getByRole('region',{name:'Response details'});await expect(inspector.getByText('Agent-submitted evidence; not an independent verification.',{exact:true})).toBeVisible();
+  if(testInfo.project.name==='mobile')await expect(employer.locator('.conversation-main')).not.toBeVisible();else await expect(employer.locator('.conversation-main')).toBeVisible();
+  await expect(inspector.getByText('Recorded request data',{exact:true})).not.toBeVisible();
+  await inspector.getByText('Technical details',{exact:true}).click();await expect(inspector.getByText(f.deliverableDigest,{exact:true})).toBeVisible();
+  await inspector.getByText('Technical details',{exact:true}).click();
+  if(process.env.UI05_PREVIEW==='1')await employer.locator('.organisation-workspace').screenshot({path:testInfo.outputPath('secretary-evidence.png')});
   expect(await employer.evaluate(()=>('__m07Injected' in window))).toBe(false);
   await employer.getByRole('button',{name:'Use as follow-up',exact:true}).click();
   await expect(employer.getByText('Follow-up evidence: '+f.deliverableDigest,{exact:true})).toBeVisible();
@@ -67,7 +80,7 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await expect(send).toBeEnabled();
   // Simulate a lost response after the real server committed. Do not mock the operation.
   const sent:{key:string|undefined;body:string|null}[]=[];
-  await employer.route('**'+base+'/conversation',async route=>{
+  await employer.route('**'+secretaryBase+'/conversation',async route=>{
    if(route.request().method()!=='POST'){await route.continue();return;}
    sent.push({key:route.request().headers()['idempotency-key'],body:route.request().postData()});
    if(sent.length===1){const response=await route.fetch();expect(response.ok()).toBe(true);await route.abort('failed');return;}
@@ -83,7 +96,7 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   await expect.poll(()=>sent.length).toBe(2);expect(sent[1]).toEqual(sent[0]);
   await expect(employer.getByText('Please clarify the submitted evidence.',{exact:true})).toHaveCount(1);
   await expect(employer.getByText('Queued — not executed',{exact:true})).toBeVisible();
-  const records=await employer.request.get(base+'/conversation',{headers:{authorization:token}});
+  const records=await employer.request.get(secretaryBase+'/conversation',{headers:{authorization:token}});
   expect(records.ok()).toBe(true);
   const data=C.M07ChatPage.parse(await records.json());
   const committed=data.items.find(m=>m.task.eventId===body.eventId);expect(committed).toBeDefined();
@@ -110,6 +123,7 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   // may not supply this task's title. Recovery must read the original record.
   await employer.route('**'+base+'/conversation',async route=>{const real=await route.fetch();expect(real.ok()).toBe(true);const original=C.M07ChatPage.parse(await real.json());await route.fulfill({response:real,json:{...original,items:original.items.map(record=>record.task.id===exactTask?{...record,task:{...record.task,eventId:randomUUID()},message:'Substituted title'}:record)}})},{times:1});
   await employer.getByRole('link',{name:'← '+f.orgName,exact:true}).click();
+  {const selector=tree.getByRole('button',{name:new RegExp(f.agentName)});await expect(selector).toBeVisible();if(await selector.getAttribute('aria-pressed')!=='true')await selector.click();}
   await expect(overview.getByText('1 of 6 tasks pending',{exact:true})).toBeVisible();
   const pendingBand=overview.getByRole('region',{name:'Pending',exact:true});
   await expect(pendingBand.getByText('Title unavailable',{exact:true})).toBeVisible();
@@ -154,6 +168,7 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
    // actor out. Manipulate the client route while their real session is active.
    await unauthorized.evaluate(path=>{history.pushState(null,'',path);window.dispatchEvent(new PopStateEvent('popstate'));},workspace);
    await expect(unauthorized.getByText('Workspace unavailable.',{exact:true})).toBeVisible();
+   const deniedSecretary=await unauthorized.request.get(secretaryBase+'/conversation',{headers:{authorization:auth}});expect(deniedSecretary.status()).toBe(404);
    for(const path of ['/workspace','/conversation','/notifications','/events']){
     const response=await unauthorized.request.get(base+path,{headers:{authorization:auth},timeout:10000});
     expect(response.status()).toBe(404);
@@ -162,11 +177,12 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   }
   // Real API history survives application reload, and no fake response appears.
   await employer.reload();await expect(employer.getByRole('button',{name:'Sign in securely'})).toBeVisible();
-  await login(employer,'friend');await openOrg(employer,f.orgName);await employer.getByRole('link',{name:'Manage organisation',exact:true}).click();await employer.getByRole('link',{name:'Open employee workspace',exact:true}).click();
+  await login(employer,'friend');await openOrg(employer,f.orgName);await employer.getByRole('link',{name:'Secretary',exact:true}).click();
   await expect(employer.getByRole('status',{name:'Live synchronization'})).toHaveText('connected');
   await employer.getByRole('button',{name:'Chat',exact:true}).click();
   await expect(employer.getByText('Please clarify the submitted evidence.',{exact:true})).toHaveCount(1);
   await employer.getByRole('link',{name:'← '+f.orgName,exact:true}).click();
+  {const selector=tree.getByRole('button',{name:new RegExp(f.agentName)});await expect(selector).toBeVisible();if(await selector.getAttribute('aria-pressed')!=='true')await selector.click();}
   await expect(overview.getByText('5 of 6 tasks incomplete',{exact:true})).toBeVisible();
   await expect(overview.getByText('0 of 6 tasks pending',{exact:true})).toBeVisible();
   await expect(overview.getByText('1 of 6 tasks completed',{exact:true})).toBeVisible();

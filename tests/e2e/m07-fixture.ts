@@ -25,7 +25,7 @@ function disposableUrl(variable:string,role:string){
 // prerequisite records are synthesized using the disposable migrator, as in
 // existing M03 database tests; no agent is run, no provider is contacted, and
 // no production path can mark a fixture connection verified.
-export async function fixture(device?:string,display?:{agentName:string;orgName:string}){
+export async function fixture(device?:string,display?:{agentName:string;orgName:string},asSecretary=false){
  const issuer='https://127.0.0.1:3443';
  // Separate authenticated fixture identity from the M02 creator's probe quota.
  const syntheticCreator='fixture-collaborator';
@@ -71,11 +71,19 @@ export async function fixture(device?:string,display?:{agentName:string;orgName:
   const consent=createHash('sha256').update(randomBytes(32).toString('hex')).digest('hex');
   await exec('friend','SELECT imbalance.issue_offer_consent($1,$2,$3,$4) v',[org,agent,consent,randomUUID()]);
   const invite=C.Id.parse(await exec('creator','SELECT imbalance.offer_employment_with_consent($1,$2,$3) v',[agent,consent,randomUUID()]));
-  const employment=C.Id.parse(await exec('friend','SELECT imbalance.accept_invite($1,$2) v',[invite,org]));
+  const employment=C.Id.parse(await exec('friend',asSecretary?'SELECT imbalance.accept_secretary_invite($1,$2) v':'SELECT imbalance.accept_invite($1,$2) v',[invite,org]));
   const intent=C.Id.parse(await exec('friend','SELECT imbalance.prepare_deployment($1,$2,$3,1,0,$4::jsonb,$5) v',[org,employment,version,JSON.stringify(grants),randomUUID()]));
   await exec('friend','SELECT imbalance.confirm_deployment($1,$2,$3,1,$4) v',[org,employment,intent,randomUUID()]);
   const executionIntent=C.Id.parse(await exec('friend','SELECT imbalance.m03_prepare_execution($1,$2,$3,$4,$5,$6,1,1,NULL,$7::jsonb,$8::jsonb,$9) v',[org,employment,artifact,digest,version,fingerprint,JSON.stringify(grants),JSON.stringify(budget),randomUUID()]));
   const pin=C.Id.parse(await exec('friend','SELECT imbalance.m03_confirm_execution($1,$2,$3,$4) v',[org,employment,executionIntent,randomUUID()]));
+  let sourceEmployment:string|null=null;
+  if(asSecretary){
+   const sourceAgent=C.Id.parse(await exec('creator','SELECT imbalance.create_agent($1,$2) v',['Research worker',randomUUID()]));
+   const sourceConsent=createHash('sha256').update(randomBytes(32).toString('hex')).digest('hex');
+   await exec('friend','SELECT imbalance.issue_offer_consent($1,$2,$3,$4) v',[org,sourceAgent,sourceConsent,randomUUID()]);
+   const sourceInvite=C.Id.parse(await exec('creator','SELECT imbalance.offer_employment_with_consent($1,$2,$3) v',[sourceAgent,sourceConsent,randomUUID()]));
+   sourceEmployment=C.Id.parse(await exec('friend','SELECT imbalance.accept_invite($1,$2) v',[sourceInvite,org]));
+  }
   const otherOrgName='M07 second employer '+key.slice(0,8);
   const otherOrg=C.Id.parse(await exec('other','SELECT imbalance.create_organization($1,$2) v',[otherOrgName,randomUUID()]));
   const otherConsent=createHash('sha256').update(randomBytes(32).toString('hex')).digest('hex');
@@ -103,6 +111,6 @@ export async function fixture(device?:string,display?:{agentName:string;orgName:
   }
   const pendingTask=device?C.Id.parse(await exec('friend',"SELECT imbalance.m03_enqueue($1,$2,$3,$4,'message',$5::jsonb) v",[org,employment,pin,randomUUID(),JSON.stringify({message:'Prepare a market intelligence briefing.'})])):null;
   const finish=async()=>{try{if(pendingTask)expect(await exec('friend','SELECT imbalance.m03_cancel($1,$2,$3) v',[org,employment,pendingTask])).toBe(true)}finally{await close()}};
-  return {org,orgName,otherOrg,otherOrgName,otherEmployment,agent,agentName,employment,pin,version,artifact,task,runId:claim.runId,deliverableDigest,evidence,pendingTask,close:finish};
+  return {org,orgName,sourceEmployment,otherOrg,otherOrgName,otherEmployment,agent,agentName,employment,pin,version,artifact,task,runId:claim.runId,deliverableDigest,evidence,pendingTask,close:finish};
  }catch(e){await close();throw e}
 }

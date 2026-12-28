@@ -44,34 +44,23 @@ test('Organisation roster, contextual conversation evidence and real delegation 
   await employee.focus();await employee.press('Enter');
   const authorization=(await request).headers()['authorization'];if(!authorization)throw new Error('Missing real session');
   await expect(page.getByRole('status',{name:'Live synchronization'})).toHaveText('connected');
-  await expect(page.getByRole('button',{name:'Chat',exact:true})).toHaveAttribute('aria-current','page');
+  await expect(page.getByRole('button',{name:'Chat',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Tasks',exact:true})).toHaveAttribute('aria-current','page');
   await expect(page.getByRole('heading',{name:f.agentName,exact:true})).toBeVisible();
   await expect(page.locator('.organisation-employee-heading')).toContainText('Growth & Research');
   if(mobile){await expect(roster).not.toBeVisible();await layout(page,page.getByRole('link',{name:'Employees',exact:true}));}
   else{await expect(roster).toBeVisible();await expect(employee).toHaveAttribute('aria-current','page');}
-  const conversation=page.locator('.organisation-chat');
-  await expect(conversation.getByText('Synthetic M07 feedback task',{exact:true})).toBeVisible();
-  if(process.env.UI03_PREVIEW==='1')await page.locator('.organisation-workspace').screenshot({path:testInfo.outputPath('organisation-conversation.png')});
-  await conversation.getByRole('button',{name:'View response and evidence',exact:true}).click();
-  const inspector=page.getByRole('region',{name:'Response details'});
-  await expect(inspector.getByText(f.evidence,{exact:true})).toBeVisible();
-  await expect(inspector.getByText('Agent-submitted evidence; not an independent verification.')).toBeVisible();
-  await expect(inspector.getByText('Work submitted',{exact:true}).first()).toBeVisible();
-  await expect(inspector.getByRole('region',{name:'Deliverables'})).toContainText(f.evidence);
-  await expect(inspector.getByText('Recorded request data',{exact:true})).not.toBeVisible();
-  await expect(inspector.getByText(f.deliverableDigest,{exact:true})).not.toBeVisible();
-  await inspector.getByText('Technical details',{exact:true}).click();
-  await expect(inspector.getByText('Recorded request data',{exact:true})).toBeVisible();
-  await expect(inspector.getByText(f.deliverableDigest,{exact:true})).toBeVisible();
-  await inspector.getByText('Technical details',{exact:true}).click();
-  expect(await page.evaluate(()=>('__m07Injected' in window))).toBe(false);
-  if(mobile)await expect(conversation.locator('.conversation-main')).not.toBeVisible();
-  else await expect(conversation.locator('.conversation-main')).toBeVisible();
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBe(0);
+  // Historic message evidence is still available by its exact authorized work URL,
+  // but the employee view never exposes a new chat composer.
+  await page.evaluate(path=>{history.pushState(null,'',path);window.dispatchEvent(new PopStateEvent('popstate'));},workspace+'?view=work&task='+f.task);
+  const evidence=page.getByRole('region',{name:'Task details'});
+  await expect(evidence.getByText(f.evidence,{exact:true})).toBeVisible();
+  await expect(evidence.getByText('Agent-submitted evidence; not an independent verification.',{exact:true})).toBeVisible();
+  await expect(evidence.getByRole('button',{name:'Use as follow-up',exact:true})).toHaveCount(0);
+  await expect(page.getByLabel('Message',{exact:true})).toHaveCount(0);
+  await expect(evidence.getByText('Recorded request data',{exact:true})).not.toBeVisible();
   if(process.env.UI03_PREVIEW==='1')await page.locator('.organisation-workspace').screenshot({path:testInfo.outputPath('organisation-evidence.png')});
-  await inspector.getByRole('button',{name:'Back to conversation'}).click();
-  await expect(conversation.getByRole('button',{name:'View response and evidence'})).toBeFocused();
-  await expect(inspector).toHaveCount(0);
+  await evidence.getByRole('button',{name:'Back to tasks'}).click();
   // Use the canonical assignment form; assert real durable queued state, not fake execution.
   await page.getByRole('button',{name:'Tasks',exact:true}).click();
   const taskList=page.getByRole('region',{name:'Task list',exact:true});
