@@ -17,6 +17,7 @@ test('Organisation roster, contextual conversation evidence and real delegation 
   await expect(page.getByRole('heading',{name:'Collaborators',exact:true})).toBeVisible();
   await expect(page.getByRole('article',{name:'Selected employee work status'})).toHaveCount(0);
   await page.getByRole('link',{name:'← Dashboard'}).click();
+  await expect(page.getByRole('article',{name:'Selected employee work status'})).toBeVisible();
   const open=page.getByRole('link',{name:'Open organisation'});await layout(page,open);
   // A real scoped response with a substituted employer must never expose the roster.
   let substitutedRoster=false;
