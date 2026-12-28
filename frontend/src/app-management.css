@@ -1,7 +1,7 @@
 /* Shared management navigation; links select real existing panels. */
 .management-header{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--s4);flex-wrap:wrap;min-width:0}
 .management-header h1{margin:0}.management-header p{margin:.5rem 0 0}
-.management-primary-link{display:inline-flex;align-items:center;gap:var(--s2);min-height:44px;min-width:0;padding:var(--s2) var(--s3);border:1px solid var(--control-line);border-radius:.625rem;background:var(--surface);color:var(--accent-strong);font-weight:700;overflow-wrap:anywhere;transition:background var(--fast)}
+.management-primary-link{display:inline-flex;align-items:center;gap:var(--s2);min-height:44px;min-width:0;padding:var(--s2) var(--s3);border:1px solid transparent;border-radius:.375rem;background:transparent;color:var(--accent-strong);font-weight:700;overflow-wrap:anywhere;transition:background var(--fast)}
 .management-primary-link svg,.management-jump svg{width:1.125rem;height:1.125rem;flex:none}
 .management-primary-link:hover,.management-jump a:hover{background:var(--accent-soft)}
 .management-jump{display:flex;flex-wrap:wrap;gap:var(--s2);padding:var(--s3) 0;border-bottom:1px solid var(--line);margin:var(--s3) 0 var(--s6)}
@@ -23,3 +23,5 @@
 .management-page-heading{font-size:var(--type-subhead);margin:var(--s3) 0}
 @media(max-width:40rem){.management-jump{gap:var(--s1)}.management-jump a{padding:var(--s2);flex:1 1 min(8rem,100%)}.studio-agent{padding:var(--s4)}.organisation-actions{gap:var(--s2)}}
 @media(prefers-reduced-motion:reduce){.management-primary-link{transition:none}}
+
+.management-anchor>.panel,.panel.studio-agent{box-shadow:none;border:1px solid var(--line);border-radius:.625rem}.studio-stage .m02-card,.management-anchor .m02-card{background:transparent;border-top:1px solid var(--line);border-radius:0;padding:var(--s3) 0}.management-jump a{color:var(--muted)}.management-jump a:hover,.management-jump a:focus-visible{color:var(--accent-strong)}.organisation-actions{gap:var(--s2) var(--s4)}.organisation-actions .management-primary-link{padding-inline:0;color:var(--muted)}@media(max-width:48rem){.organisation-actions{gap:0 var(--s3)}.organisation-actions .home-work-link,.organisation-actions .management-primary-link{font-size:.875rem}}

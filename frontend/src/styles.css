@@ -66,7 +66,7 @@ pre {white-space:pre-wrap}
 summary {cursor:pointer;overflow-wrap:anywhere}
 /* Shared navigation: a stable rail, then a compact mobile header. */
 .workstation {min-height:100dvh;display:grid;grid-template-columns:minmax(13rem,16rem) minmax(0,1fr);align-items:start}
-.workstation-rail {position:sticky;top:0;align-self:start;display:flex;flex-direction:column;gap:var(--s6);min-height:100dvh;background:var(--surface);padding:var(--s6) var(--s4);box-shadow:var(--shadow);min-width:0}
+.workstation-rail {position:sticky;top:0;align-self:start;display:flex;flex-direction:column;gap:var(--s6);min-height:100dvh;background:var(--surface);padding:var(--s6) var(--s4);border-inline-end:1px solid var(--line);box-shadow:none;min-width:0}
 .brand {display:inline-flex;align-items:center;gap:var(--s2);font-size:var(--type-subhead);font-weight:800;letter-spacing:-.025em;line-height:var(--line-tight);white-space:nowrap}
 .brand svg {flex:none;width:2rem;height:2rem}
 .brand-dot {color:var(--accent)}
@@ -151,8 +151,8 @@ summary {cursor:pointer;overflow-wrap:anywhere}
 .m02-form,.m03-section form {margin:var(--s4) 0;min-width:0}
 .m02-card {background:var(--surface-soft);padding:var(--s4);border-radius:.75rem;margin:var(--s3) 0;min-width:0;max-width:100%;overflow-wrap:anywhere}
 .m02-title {display:flex;align-items:center;gap:var(--s3);justify-content:space-between;flex-wrap:wrap;min-width:0}
-.m02-tag {font-size:var(--type-micro);border:1px solid var(--line);background:var(--surface);border-radius:100px;padding:var(--s1) var(--s2);color:var(--accent-strong);font-weight:700}
-.m02-state {font-weight:700;color:var(--accent-strong)}
+.m02-tag {font-size:var(--type-micro);border:1px solid var(--line);background:transparent;border-radius:100px;padding:var(--s1) var(--s2);color:var(--muted);font-weight:600}
+.m02-state {font-weight:700;color:var(--ink)}
 .m02-form fieldset,.m03-section fieldset {min-inline-size:0;border:1px solid var(--line);border-radius:.5rem;padding:var(--s3);margin:var(--s3) 0}
 .m02-form legend,.m03-section legend {font-size:var(--type-body);font-weight:600;padding:0 var(--s2)}
 .m02-check {display:flex;flex-direction:row;gap:var(--s3);align-items:center;min-height:44px;line-height:var(--line-body);overflow-wrap:anywhere;margin:var(--s1) 0 var(--s3)}
@@ -173,10 +173,27 @@ summary {cursor:pointer;overflow-wrap:anywhere}
 .m07-nav [aria-current=page] {background:var(--accent-strong);color:white;border-color:var(--accent-strong)}
 .m07-runtime {border-inline-start:3px solid var(--accent)}
 .m07-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr));gap:var(--s3)}
-.m07-grid .m02-card {margin:0;display:flex;flex-direction:column;gap:var(--s2)}.m07-grid strong {font-size:var(--type-subhead);line-height:var(--line-tight)}
+.m07-grid .m02-card {margin:0;display:flex;flex-direction:column;gap:var(--s1);background:transparent;border-top:1px solid var(--line);border-radius:0;padding:var(--s3) 0}.m07-grid strong {font-size:var(--type-subhead);line-height:var(--line-tight)}
 .m07-message {background:var(--surface-soft);padding:var(--s4);border-radius:.75rem;margin:var(--s4) 0}
 .m07-workspace button,.m03-section button {white-space:normal;overflow-wrap:anywhere}
 @media(max-width:62rem){.directory-grid{grid-template-columns:minmax(0,1fr);gap:var(--s4)}.login{gap:var(--s6)}}
 @media(max-width:48rem){.workstation {display:block}.workstation-rail{position:static;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s2);padding:var(--s3) var(--s4)}.workspace-nav{grid-column:1/-1;grid-row:2;flex-direction:row;flex-wrap:wrap}.workspace-nav a{flex:1 1 12ch;justify-content:flex-start;gap:var(--s2);padding:var(--s2)}.nav-arrow{display:none}.sign-out{margin:0;grid-row:1;grid-column:2;align-self:center;padding:var(--s2)}.brand-link{padding:0}.workstation-rail .brand{font-size:var(--type-body);white-space:normal;overflow-wrap:anywhere;min-width:0}.workstation-rail .brand>span{min-width:0}.workstation-rail .brand svg{width:1.5rem;height:1.5rem}.workspace-content{padding:var(--s6) var(--s4) var(--s8)}.login{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:var(--s6);padding:var(--s8) var(--s6);max-width:34rem}.login-visual{display:none}.login-content .brand{margin-bottom:var(--s8)}.login-copy h1{font-size:var(--type-title)}.panel{padding:var(--s4)}.item{display:block}.action{margin-top:var(--s2)}.m02-grid{grid-template-columns:1fr}}
 @media(max-width:24rem){.workstation-rail{grid-template-columns:minmax(0,1fr)}.sign-out{grid-row:3;grid-column:1;justify-self:start}.workspace-nav{flex-wrap:wrap}.workspace-nav a{justify-content:flex-start}.login{padding:var(--s6) var(--s4)}.login-copy h1{overflow-wrap:anywhere}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}button:not(:disabled):active,.organization-card:hover .organization-arrow,.login-button:hover .login-arrow{transform:none!important}}
+
+/* UI06: small-screen shell uses one compact navigation line, with the current
+   destination marked by an underline instead of another full nested card. */
+@media(max-width:48rem){
+ .workstation-rail{gap:0;padding:var(--s1) var(--s4) 0;border-inline-end:0;border-bottom:1px solid var(--line);box-shadow:none}
+ .workspace-nav{gap:var(--s2);flex-wrap:nowrap}
+ .workspace-nav a{flex:1 1 0;min-width:0;padding:var(--s2) var(--s1);border-radius:0;border-bottom:2px solid transparent;font-size:.9375rem}
+ .workspace-nav a[aria-current=page]{background:transparent;border-bottom-color:var(--accent)}
+ .workspace-nav a[aria-current=page]::before{display:none}
+ .workspace-content{padding:var(--s3) var(--s4) var(--s8)}
+ .workspace-account{margin-bottom:var(--s2)}
+ .workspace-greeting{font-size:var(--type-body);padding:var(--s3) 0}
+ .workspace-account:not(:has(.workspace-greeting)){margin-bottom:0}
+ .sign-out{font-size:.875rem}
+ .identity summary{width:2.75rem;height:2.75rem}
+}
+@media(max-width:24rem){.workspace-nav{flex-wrap:wrap}.workspace-nav a{flex:1 1 10ch}}

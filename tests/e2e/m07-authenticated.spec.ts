@@ -61,6 +61,17 @@ test('M07 real employer records, exact follow-up reconciliation, notifications, 
   const memory=employer.getByRole('heading',{name:'Memory access',exact:true});await expect(memory).toBeVisible();
   const source=employer.locator('.secretary-memory-row').filter({hasText:'Research worker'});await expect(source.getByText('Not shared',{exact:true})).toBeVisible();
   employer.once('dialog',d=>void d.accept());await source.getByRole('button',{name:'Grant access'}).click();await expect(source.getByText('Access granted',{exact:true})).toBeVisible();
+  await expect(source.getByText('Access granted',{exact:true})).toHaveAttribute('data-granted','true');
+  const messageState=employer.locator('.conversation-state').filter({hasText:'Submitted'});
+  await expect(messageState).toHaveAttribute('data-tone','submitted');
+  await expect(messageState.locator('svg')).toBeVisible();
+  await expect(employer.locator('.m07-message').first()).toHaveCSS('border-radius','0px');
+  await expect(employer.getByRole('button',{name:'View response and evidence',exact:true})).toHaveCSS('text-decoration-line','underline');
+  await expect(employer.getByRole('button',{name:'View response and evidence',exact:true})).toHaveCSS('color','rgb(22, 85, 168)');
+  await expect(employer.locator('.organisation-runtime')).toHaveCSS('background-color','rgb(255, 246, 223)');
+  await expect(employer.locator('.secretary-memory')).toHaveCSS('box-shadow','none');
+
+
   if(process.env.UI05_PREVIEW==='1')await employer.locator('.organisation-workspace').screenshot({path:testInfo.outputPath('secretary-conversation.png')});
   employer.once('dialog',d=>void d.accept());await source.getByRole('button',{name:'Revoke access'}).click();await expect(source.getByText('Not shared',{exact:true})).toBeVisible();
 
