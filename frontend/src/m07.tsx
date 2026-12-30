@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import type {MouseEvent} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Link,useParams,useSearchParams} from 'react-router-dom';
 import {z} from 'zod';
@@ -12,10 +13,11 @@ import {EmploymentLearning} from './m05';
 import {EmploymentTrust} from './m06';
 import {useWorkspaceEvents} from './m07-stream';
 import {usePwaStatus} from './pwa';
-import {ArrowLeft,ArrowRight,ChevronLeft,ChevronRight,ListChecks} from 'lucide-react';
+import {ArrowLeft,ArrowRight,Bell,Bot,ChevronLeft,ChevronRight,House,ListChecks,LockKeyhole,MessageCircle,RefreshCw,UserRound,UsersRound} from 'lucide-react';
 import {workGroups,workGroupRecords,type WorkGroup} from './work-hierarchy';
 import {titleFor,readMessageTitles} from './organization-home';
 import './work-browser.css';
+import './organisation-workspace.css';
 
 const errorText=(e:unknown)=>e instanceof Error?e.message:'Request unavailable.';
 const date=(s:string)=>new Date(s).toLocaleString();
@@ -60,36 +62,60 @@ function useRead<T>(api:Api,base:string,path:string,schema:z.ZodType<T>,online:b
 }
 export function EmployeeWorkspaceRoute({api,token}:{api:Api;token:string}){
  const {orgId,employmentId}=useParams();
- if(!C.Id.safeParse(orgId).success||!C.Id.safeParse(employmentId).success)return <p role="alert">Workspace unavailable.</p>;
- return <ScopedWorkspace key={orgId+':'+employmentId} api={api} token={token} orgId={orgId!} employmentId={employmentId!}/>;
+ const org=C.Id.safeParse(orgId),employment=C.Id.safeParse(employmentId);
+ if(!org.success||(employmentId!==undefined&&!employment.success))return <p role="alert">Workspace unavailable.</p>;
+ return <ScopedWorkspace key={org.data} api={api} token={token} orgId={org.data} employmentId={employment.success?employment.data:null}/>;
 }
-function ScopedWorkspace({api,token,orgId,employmentId}:{api:Api;token:string;orgId:string;employmentId:string}){
+const employmentLabels:Record<C.Employment['status'],string>={active:'Active employment',suspended:'Suspended',terminated:'Terminated'};
+function ScopedWorkspace({api,token,orgId,employmentId}:{api:Api;token:string;orgId:string;employmentId:string|null}){
  const {online}=usePwaStatus();
- const path='/organizations/'+orgId;
- const org=useQuery({queryKey:['m07-owner',orgId],queryFn:async({signal})=>{const record=await api(path,C.Organization,{signal});if(record.id!==orgId)throw new Error('Workspace unavailable.');return record},enabled:online,networkMode:'always',retry:false});
- const emps=useQuery({queryKey:['m07-employments',orgId,employmentId],queryFn:async({signal})=>{
-  let after:string|null=null;const cursors=new Set<string>();
+ const path='/organizations/'+orgId,route='/org/'+orgId;
+ const org=useQuery({queryKey:['m07-owner',orgId],queryFn:async({signal})=>{const record=await api(path,C.Organization,{signal});if(record.id!==orgId)throw new Error('Workspace unavailable.');return record},enabled:online,networkMode:'always',retry:false,refetchInterval:employmentId===null?15000:false});
+ const emps=useQuery({queryKey:['m07-employments',orgId,'organisation'],queryFn:async({signal})=>{
+  let after:string|null=null;const cursors=new Set<string>(),seen=new Set<string>(),items:C.Employment[]=[];
   for(let page=0;page<8;page++){
    const result:{items:C.Employment[];next:string|null}=await api(path+'/employments'+(after?'?after='+encodeURIComponent(after):''),listSchema(C.Employment),{signal});
-   if(result.items.length>50||result.items.some(e=>e.organizationId!==orgId)||new Set(result.items.map(e=>e.id)).size!==result.items.length)throw new Error('Workspace unavailable.');
-   if(result.items.some(e=>e.id===employmentId)||!result.next)return result;
+   if(result.items.length>50||result.items.some(e=>e.organizationId!==orgId||seen.has(e.id))||new Set(result.items.map(e=>e.id)).size!==result.items.length)throw new Error('Workspace unavailable.');
+   for(const record of result.items){seen.add(record.id);items.push(record);}
+   if(!result.next)return {items,more:false};
    if(cursors.has(result.next))throw new Error('Workspace unavailable.');cursors.add(result.next);after=result.next;
-  }throw new Error('Workspace unavailable.');
- },enabled:online&&!org.error&&org.data?.role==='owner',networkMode:'always',retry:false});
+  }return {items,more:true};
+ },enabled:online&&!org.error&&org.data?.role==='owner',networkMode:'always',retry:false,refetchInterval:employmentId===null?15000:false});
  const employment=!emps.error&&emps.data?.items.find(e=>e.id===employmentId&&e.organizationId===orgId);
+ const [guard,setGuard]=useState<'busy'|'uncertain'|null>(null);
+ const [rosterFresh,setRosterFresh]=useState(true);
+ useEffect(()=>{if(!online)setRosterFresh(false);else if(!rosterFresh&&!org.isFetching&&org.isSuccess&&!emps.isFetching&&emps.isSuccess)setRosterFresh(true);},[online,rosterFresh,org.isFetching,org.isSuccess,emps.isFetching,emps.isSuccess]);
+ function allowNavigation(e:MouseEvent<HTMLAnchorElement>){
+  if(guard==='busy'){e.preventDefault();return;}
+  if(guard==='uncertain'&&!window.confirm('The previous request outcome is unknown. Leave this workspace? Check current records before submitting again.'))e.preventDefault();
+ }
  if(!online&&!employment)return <p role="alert" className="error">Offline. Workspace records are hidden; no requests can be submitted. Reconnect to review authoritative records.</p>;
- if(org.isPending||(!org.error&&org.data?.role==='owner'&&emps.isPending))return <p role="status">Checking workspace authority…</p>;
- if(org.error||org.data?.role!=='owner'||!employment||emps.error)return <p role="alert">Workspace unavailable.</p>;
- return <EmployeeWorkspace api={api} token={token} employment={employment} organization={org.data.name}/>;
+ if(online&&(org.isPending||(!org.error&&org.data?.role==='owner'&&emps.isPending)))return <p role="status">Checking workspace authority…</p>;
+ if(!org.data||org.error||org.data.role!=='owner'||!emps.data||emps.error||(employmentId!==null&&!employment))return <p role="alert">Workspace unavailable.</p>;
+ return <section className="organisation-workspace" data-selected={!!employment} aria-label="Organisation workspace">
+  {online&&rosterFresh&&<header className="organisation-workspace-header"><div><Link className="m07-link" onClick={allowNavigation} to={route}>← {org.data.name}</Link><h1>Organisation</h1></div>{employment&&<Link className="organisation-mobile-back" aria-disabled={guard==='busy'} onClick={allowNavigation} to={route+'/organisation'}><UsersRound aria-hidden="true"/> Employees</Link>}</header>}
+  {online&&guard==='busy'&&<p role="status" className="muted">Wait for the current request before switching employees.</p>}
+  <div className="organisation-layout" data-selected={!!employment} data-roster-visible={online&&rosterFresh}>
+   {online&&rosterFresh?<aside className="organisation-roster" aria-label="Organisation employees"><div className="organisation-roster-heading"><h2>Employees</h2><span>{emps.data.more?emps.data.items.length+'+':emps.data.items.length}</span></div>
+    <Link className="organisation-roster-root" aria-label="All employees" aria-disabled={guard==='busy'} onClick={allowNavigation} to={route+'/organisation'}><span className="organisation-root-stem" aria-hidden="true"/>{org.data.name}</Link>
+    {emps.data.items.length===0?<p className="muted">No employees yet.</p>:<nav aria-label="Employee selection"><ul>{emps.data.items.map(e=><li key={e.id}><Link className="organisation-employee-link" aria-disabled={guard==='busy'} to={route+'/employee/'+e.id+'?view=chat'} onClick={allowNavigation} aria-current={e.id===employmentId?'page':undefined}><span className="organisation-avatar"><Bot aria-hidden="true"/></span><span className="organisation-employee-copy"><strong>{e.agentName}</strong><span className={e.status==='active'?'organisation-active':'muted'}>{employmentLabels[e.status]}</span></span><ChevronRight className="organisation-chevron" aria-hidden="true"/></Link></li>)}</ul></nav>}
+    {emps.data.more&&<p className="muted">Earlier employment records are outside this work window.</p>}
+
+   </aside>:online&&<p role="status">Checking workspace authority…</p>}
+   <div className="organisation-selected" aria-label="Selected employee workspace">
+    {employment?<EmployeeWorkspace key={employment.id} api={api} token={token} employment={employment} onGuardChange={setGuard}/>:online&&rosterFresh&&<div className="organisation-select-empty"><UsersRound aria-hidden="true"/><h2>{emps.data.items.length?'Select an employee':'No employees yet'}</h2><p className="muted">{emps.data.items.length?'Open a conversation, assign work or review evidence.':'Return to the dashboard to manage employment offers.'}</p></div>}
+   </div>
+  </div>
+ </section>;
 }
-function EmployeeWorkspace({api,token,employment,organization}:{api:Api;token:string;employment:C.Employment;organization:string}){
+function EmployeeWorkspace({api,token,employment,onGuardChange}:{api:Api;token:string;employment:C.Employment;onGuardChange:(state:'busy'|'uncertain'|null)=>void}){
  const {online}=usePwaStatus(),qc=useQueryClient();
  const orgId=employment.organizationId,base='/organizations/'+orgId+'/employments/'+employment.id;
  const [snapshotVerified,setSnapshotVerified]=useState(false);
  useEffect(()=>{if(!online)setSnapshotVerified(false);},[online]);
- const [params]=useSearchParams();const workView=params.get('view')==='work';const routeTask=params.get('task'),routeGroup=params.get('group');const parsedTask=C.Id.safeParse(routeTask);
- const [tab,setTab]=useState<Tab>(workView?'Work':'Home'),[parent,setParent]=useState<Parent|null>(null),[draft,setDraft]=useState(''),[selected,setSelected]=useState<string|null>(workView&&parsedTask.success?parsedTask.data:null);
- useEffect(()=>{if(workView){const exact=C.Id.safeParse(routeTask);setTab('Work');setSelected(exact.success?exact.data:null);}},[workView,routeTask,routeGroup]);
+ const [params]=useSearchParams();const workView=params.get('view')==='work',chatView=params.get('view')==='chat';const routeTask=params.get('task'),routeGroup=params.get('group');const parsedTask=C.Id.safeParse(routeTask);
+ const [tab,setTab]=useState<Tab>(workView?'Work':params.get('view')==='chat'?'Chat':'Home'),[parent,setParent]=useState<Parent|null>(null),[draft,setDraft]=useState(''),[selected,setSelected]=useState<string|null>(workView&&parsedTask.success?parsedTask.data:null);
+ useEffect(()=>{if(workView){const exact=C.Id.safeParse(routeTask);setTab('Work');setSelected(exact.success?exact.data:null);}else if(chatView){setTab('Chat');setSelected(null);}},[workView,chatView,routeTask,routeGroup]);
  const dashboard=useRead(api,base,'/workspace',C.M07Dashboard,online);
  const refetch=async(signal?:AbortSignal)=>{
   if(signal?.aborted)throw signal.reason;
@@ -105,9 +131,16 @@ function EmployeeWorkspace({api,token,employment,organization}:{api:Api;token:st
  };
  const live=useWorkspaceEvents({token,orgId,employmentId:employment.id,enabled:online,refresh:refetch});
  const command=useCommand(online,refetch);
+ useEffect(()=>{onGuardChange(command.busy?'busy':command.pending?'uncertain':null);return ()=>onGuardChange(null);},[command.busy,command.pending,onGuardChange]);
  const d=!dashboard.error&&dashboard.data?.employmentId===employment.id&&new Set(dashboard.data.tasks.map(t=>t.id)).size===dashboard.data.tasks.length?dashboard.data:undefined;
  const pin=d?.execution.pin&&(d.execution.status==='configured'||(d.execution.status==='blocked'&&d.execution.blocker==='sandbox_verification_required'))&&d.execution.pin.employmentRevision===employment.revision&&employment.status==='active'?d.execution.pin:null;
  const blocked=!!command.pending||command.busy||!online||dashboard.isFetching||live.status!=='connected';
+ const role=useQuery({queryKey:['ui03-exact-role',base,pin?.versionId,pin?.versionFingerprint,employment.revision],enabled:online&&!!pin&&snapshotVerified,queryFn:async({signal})=>{
+  if(!pin)throw new Error('No exact approved version.');
+  const list=await api(base+'/versions',listSchema(C.EmployerVersion),{signal});
+  return list.items.find(v=>v.id===pin.versionId&&v.fingerprint===pin.versionFingerprint)?.role??null;
+ },retry:false,staleTime:30000,refetchOnWindowFocus:false});
+ const tabIcons={Home:House,Chat:MessageCircle,Work:ListChecks,Employee:UserRound,Notifications:Bell} as const;
  function select(t:Tab){setTab(t);setSelected(null);}
  function followUp(p:Parent){setParent(p);select('Chat');}
  function transition(status:z.infer<typeof C.EmploymentStatus>){
@@ -119,19 +152,18 @@ function EmployeeWorkspace({api,token,employment,organization}:{api:Api;token:st
  if(!online)return <p role="alert" className="error">Offline. Workspace records are hidden; no requests can be submitted. Reconnect to review authoritative records.</p>;
  if(live.status==='denied')return <p role="alert">Workspace unavailable.</p>;
  return <section className="m07-workspace">
-  <Link className="m07-link" to={'/org/'+orgId}>← {organization}</Link>
-  <div className="eyebrow">EMPLOYEE WORKSPACE</div><h1>{employment.agentName}</h1>
-  <p className="muted">Employment: {employment.status} · <span role="status" aria-label="Live synchronization">{live.status}</span></p>
-  <div className="row"><button className="secondary" disabled={!online||dashboard.isFetching} onClick={()=>{setRefreshError('');void refetch().catch(e=>setRefreshError(errorText(e)));}}>Refresh workspace</button>
+  <div className="organisation-employee-header"><span className="organisation-avatar"><Bot aria-hidden="true"/></span><div className="organisation-employee-heading"><h2>{employment.agentName}</h2><p className="muted">{pin&&!role.error&&role.data?role.data:'AI employee'}</p></div><button className="secondary organisation-refresh" aria-label="Refresh workspace" title="Refresh workspace" aria-busy={dashboard.isFetching} disabled={!online||dashboard.isFetching} onClick={()=>{setRefreshError('');void refetch().catch(e=>setRefreshError(errorText(e)));}}><RefreshCw className={dashboard.isFetching?'working-icon':undefined} aria-hidden="true"/></button></div>
+  <div className="organisation-employee-status"><span className={employment.status==='active'?'organisation-active':'muted'}>Employment: {employment.status}</span><span className="muted">Updates: <span role="status" aria-label="Live synchronization">{live.status}</span></span></div>
+  <div className="row">
   {live.status!=='connected'&&<button className="secondary" disabled={!online} onClick={live.reconnect}>Reconnect updates</button>}</div>
   {refreshError&&<p role="alert" className="error">{refreshError}</p>}
   {live.status!=='connected'&&<p role="status" className="muted">Live updates interrupted. Read-only values are the last authorized snapshot; wait for reconnection before submitting new work.</p>}
   <>
-  <nav className="m07-nav" aria-label="Employee workspace">{(['Home','Chat','Work','Employee','Notifications'] as const).map(t=><button type="button" className="secondary" aria-current={tab===t?'page':undefined} key={t} onClick={()=>select(t)}>{t}</button>)}</nav>
+  <nav className="m07-nav" aria-label="Employee workspace">{(['Home','Chat','Work','Employee','Notifications'] as const).map(t=>{const Icon=tabIcons[t];return <button type="button" className="secondary" aria-current={tab===t?'page':undefined} key={t} onClick={()=>select(t)}><Icon aria-hidden="true"/>{t}</button>})}</nav>
   <ReadState pending={dashboard.isPending} error={dashboard.error}/>
   {command.message&&<p role={command.failure?'alert':'status'} className={command.failure?'error':'muted'}>{command.message}</p>}
   {command.pending&&<div className="panel"><strong>Uncertain: {command.pending.label}</strong><p>No automatic retry. The exact request is retained only while this workspace remains open; inspect records before leaving or reloading.</p><button disabled={!online||command.busy||live.status!=='connected'} onClick={command.reconcile}>Reconcile exact request</button></div>}
-  {d&&snapshotVerified&&<><div className="panel m07-runtime" role="status"><strong>{d.execution.runtimeAvailable?'Runtime reported available':'Runtime unavailable'}</strong><p>{d.execution.runtimeAvailable?'Execution requires current authority and a worker.':'Queued requests do not execute until runtime security verification passes. No agent response or work completion is implied.'}</p><span className="muted">Deployment: {d.execution.status}</span></div>
+  {d&&snapshotVerified&&<><div className="panel m07-runtime organisation-runtime" data-available={d.execution.runtimeAvailable} role="status"><LockKeyhole aria-hidden="true"/><div><strong>{d.execution.runtimeAvailable?'Runtime reported available':'Runtime unavailable'}</strong><p>{d.execution.runtimeAvailable?'Execution requires current authority and a worker.':'Queued work will not execute until runtime security verification passes.'}</p><span className="muted">Deployment: {d.execution.status}</span></div></div>
     {tab==='Home'&&<DashboardView d={d} select={select}/>}
     {tab==='Chat'&&<Chat api={api} base={base} online={online} pinId={pin?.id??null} blocked={blocked} command={command} draft={draft} setDraft={setDraft} parent={parent} setParent={setParent} selected={selected} setSelected={setSelected} followUp={followUp}/>}
     {tab==='Work'&&<Work key={routeGroup??'all'} api={api} base={base} online={online} pinId={pin?.id??null} blocked={blocked} command={command} d={d} selected={selected} setSelected={setSelected} followUp={followUp} employment={employment} initialGroup={workGroups.find(g=>g.id===params.get('group'))?.id??'all'}/>}
@@ -166,10 +198,25 @@ function Chat({api,base,online,pinId,blocked,command,draft,setDraft,parent,setPa
   if(!r.success)return;
   command.start({label:'Message',send:async()=>{const result=await api(base+'/conversation',C.M07Message,{method:'POST',body:r.data,key:eventId});requireMatch(result.task.eventId===r.data.eventId&&result.task.pinId===r.data.pinId&&result.message===r.data.message&&sameParent(result.parent,r.data.parent));return result;},done:()=>{setDraft('');setParent(null);setAfter(null);}});
  }
- return <article className="panel"><h2>Conversation</h2><p className="muted">Messages are durable requests to the creator-owned agent. Replies appear only from recorded deliverables.</p><ReadState pending={q.isPending} error={q.error}/>
- {!q.error&&q.data&&<>{q.data.items.length===0&&<p className="muted">No messages on this page.</p>}{q.data.items.map(m=><div className="m07-message" key={m.task.id}><p className="muted">You · {date(m.task.createdAt)}</p><pre>{m.message}</pre><p>{labels[m.task.state]}</p>{m.parent&&<p className="muted break">Follow-up to evidence {m.parent.digest}</p>}<button className="secondary" aria-expanded={selected===m.task.id} onClick={()=>setSelected(selected===m.task.id?null:m.task.id)}>{selected===m.task.id?'Close response':'View response and evidence'}</button>{selected===m.task.id&&<TaskDetail api={api} base={base} id={m.task.id} online={online} followUp={followUp} expected={m.task} requestTitle={m.message}/>}</div>)}
- <div className="row">{after&&<button className="secondary" onClick={()=>setAfter(null)}>Latest messages</button>}{q.data.next&&<button className="secondary" onClick={()=>setAfter(q.data!.next)}>Older messages</button>}</div></>}
- <form onSubmit={e=>{e.preventDefault();submit();}}>{parent&&<div className="m02-card"><p className="break">Follow-up evidence: {parent.digest}</p><button type="button" className="secondary" disabled={blocked} onClick={()=>setParent(null)}>Remove follow-up</button></div>}<label>Message<textarea required maxLength={4096} value={draft} onChange={e=>setDraft(e.target.value)} disabled={blocked} rows={4}/></label><button disabled={blocked||!pinId||draft.trim().length===0||new TextEncoder().encode(draft).length>4096}>Queue message</button>{!pinId&&<p className="muted">A current approved deployment is required before submitting messages.</p>}</form>
+ const records=!q.error&&q.data&&new Set(q.data.items.map(m=>m.task.id)).size===q.data.items.length?q.data:undefined;
+ const exact=records?.items.find(m=>m.task.id===selected);
+ const inspectorRef=useRef<HTMLDivElement>(null),responseRef=useRef<HTMLButtonElement|null>(null),composerRef=useRef<HTMLTextAreaElement>(null);
+ function inspect(id:string,button:HTMLButtonElement){responseRef.current=button;setSelected(selected===id?null:id);}
+ function closeInspector(){setSelected(null);requestAnimationFrame(()=>responseRef.current?.focus());}
+ function continueConversation(p:Parent){followUp(p);requestAnimationFrame(()=>composerRef.current?.focus());}
+ useEffect(()=>{if(exact)inspectorRef.current?.focus({preventScroll:false});},[exact?.task.id]);
+ return <article className="panel organisation-chat"><div className="conversation-heading"><h2>Conversation</h2><span className="muted">Replies appear only from recorded deliverables.</span></div>
+ <ReadState pending={q.isPending} error={q.error}/>{q.data&&!records&&!q.error&&<p role="alert">Conversation records could not be verified.</p>}
+ <div className="conversation-board" data-inspecting={!!exact}>
+  <div className="conversation-main">
+  {records&&<><div className="conversation-history" role="region" aria-label="Conversation history" tabIndex={0}>
+   {records.items.length===0&&<p className="muted">No messages on this page.</p>}
+   {[...records.items].reverse().map(m=><div className="m07-message" key={m.task.id}><p className="conversation-meta"><strong>You</strong><time dateTime={m.task.createdAt}>{date(m.task.createdAt)}</time></p><pre className="conversation-copy">{m.message}</pre><p className="conversation-state">{labels[m.task.state]}</p>{m.parent&&<details className="conversation-parent"><summary>Follow-up evidence</summary><code className="break">{m.parent.digest}</code></details>}<button className="secondary" aria-expanded={selected===m.task.id} onClick={e=>inspect(m.task.id,e.currentTarget)}>{selected===m.task.id?'Close response':'View response and evidence'}</button></div>)}
+  </div><div className="row">{after&&<button className="secondary" onClick={()=>{setSelected(null);setAfter(null);}}>Latest messages</button>}{records.next&&<button className="secondary" onClick={()=>{setSelected(null);setAfter(records.next);}}>Older messages</button>}</div></>}
+  <form className="conversation-composer" onSubmit={e=>{e.preventDefault();submit();}}>{parent&&<div className="m02-card"><p className="break">Follow-up evidence: {parent.digest}</p><button type="button" className="secondary" disabled={blocked} onClick={()=>setParent(null)}>Remove follow-up</button></div>}<label>Message<textarea ref={composerRef} required maxLength={4096} value={draft} onChange={e=>setDraft(e.target.value)} disabled={blocked} rows={3}/></label><button disabled={blocked||!pinId||draft.trim().length===0||new TextEncoder().encode(draft).length>4096}>Queue message</button>{!pinId&&<p className="muted">A current approved deployment is required before submitting messages.</p>}</form>
+  </div>
+  {exact&&<div className="conversation-inspector" role="region" aria-label="Response details" tabIndex={-1} ref={inspectorRef}><button className="secondary" onClick={closeInspector}><ArrowLeft aria-hidden="true"/>Back to conversation</button><TaskDetail key={exact.task.id} api={api} base={base} id={exact.task.id} online={online} followUp={continueConversation} expected={exact.task} requestTitle={exact.message}/></div>}
+ </div>
  </article>;
 }
 const listPageSize=8;
